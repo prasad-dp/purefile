@@ -34,13 +34,12 @@ class PfProductItem {
 
 /// Billing service managing In-App Purchases and Pro entitlement state.
 class BillingService {
-  BillingService({SharedPreferences? prefs, InAppPurchase? iap})
-      : _prefs = prefs,
-        _iap = iap ?? InAppPurchase.instance;
+  BillingService({this.prefs, InAppPurchase? iap})
+      : _iap = iap ?? InAppPurchase.instance;
 
   static const String prefKeyIsPro = 'pf.monetization.is_pro';
 
-  SharedPreferences? _prefs;
+  SharedPreferences? prefs;
   final InAppPurchase _iap;
   StreamSubscription<List<PurchaseDetails>>? _subscription;
 
@@ -58,8 +57,8 @@ class BillingService {
 
   /// Initializes billing, listens to purchase stream, and loads cached entitlement.
   Future<void> initialize() async {
-    _prefs ??= await SharedPreferences.getInstance();
-    _isPro = _prefs?.getBool(prefKeyIsPro) ?? false;
+    prefs ??= await SharedPreferences.getInstance();
+    _isPro = prefs?.getBool(prefKeyIsPro) ?? false;
     _proStatusController.add(_isPro);
 
     try {
@@ -67,7 +66,7 @@ class BillingService {
       if (_isAvailable) {
         _subscription = _iap.purchaseStream.listen(
           _handlePurchaseUpdates,
-          onError: (error) {
+          onError: (Object error) {
             debugPrint('[BillingService] Purchase stream error: $error');
           },
         );
@@ -233,8 +232,8 @@ class BillingService {
   /// Updates Pro status and persists to SharedPreferences.
   Future<void> setProStatus(bool isPro) async {
     _isPro = isPro;
-    _prefs ??= await SharedPreferences.getInstance();
-    await _prefs?.setBool(prefKeyIsPro, isPro);
+    prefs ??= await SharedPreferences.getInstance();
+    await prefs?.setBool(prefKeyIsPro, isPro);
     _proStatusController.add(isPro);
   }
 

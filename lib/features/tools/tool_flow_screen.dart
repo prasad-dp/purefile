@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -1099,7 +1100,7 @@ class _DoneStageState extends ConsumerState<_DoneStage> {
     _items = List<OutputInfo>.from(widget.outputs);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        ref.read(adsServiceProvider).showInterstitialIfAllowed();
+        unawaited(ref.read(adsServiceProvider).showInterstitialIfAllowed());
       }
     });
   }

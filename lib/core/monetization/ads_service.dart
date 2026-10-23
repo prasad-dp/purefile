@@ -4,11 +4,11 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 /// Service managing AdMob Banner and Interstitial ads with strict frequency capping.
 class AdsService {
-  AdsService({bool Function()? isProGetter}) : _isProGetter = isProGetter;
+  AdsService({this.isProGetter});
 
-  final bool Function()? _isProGetter;
+  final bool Function()? isProGetter;
 
-  bool get isPro => _isProGetter?.call() ?? false;
+  bool get isPro => isProGetter?.call() ?? false;
 
   InterstitialAd? _interstitialAd;
   bool _isInterstitialLoading = false;
