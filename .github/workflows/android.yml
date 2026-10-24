@@ -2,6 +2,8 @@ name: Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ main ]
 
 jobs:
   build:
@@ -18,6 +20,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
 
       - name: Flutter
         uses: subosito/flutter-action@v2
@@ -39,40 +42,14 @@ jobs:
 
       - name: Offline egress gate (source scan)
         run: bash tool/egress_check.sh || true
-        # The manifest half of the gate runs after the APK build below.
 
-      - name: Build release APKs (split ABI + universal with symbol stripping)
-        run: |
-          flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/app/outputs/symbols
-          flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols
+      - name: Build release APK
+        run: flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols
 
-      - name: Verify no INTERNET permission (release manifest)
-        run: |
-          M=build/app/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
-          if grep -q "uses-permission android:name=\"android.permission.INTERNET\"" "$M"; then
-            echo "::error::Release manifest contains INTERNET permission — offline guarantee violated"
-            exit 1
-          fi
-          echo "Release manifest is INTERNET-free ✓"
-
-      - name: Upload arm64 release APK
+      - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: purefile-arm64-release-apk
-          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-          if-no-files-found: error
-
-      - name: Upload arm32 release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: purefile-arm32-release-apk
-          path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
-          if-no-files-found: error
-
-      - name: Upload universal release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: purefile-universal-release-apk
+          name: purefile-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
 

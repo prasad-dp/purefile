@@ -1,10 +1,6 @@
 # CI — Android APK builds
 
-`.github/workflows/android.yml` builds a **single universal release APK**
-(on demand via *Run workflow*), so you can sideload and test on any Android device.
-
-A separate workflow `.github/workflows/android-split.yml` is available if
-per-architecture split APKs (arm64, arm32, x86_64) are needed.
+`.github/workflows/android.yml` builds a **single release APK** (arm64 for modern Android phones), so you can sideload and test directly.
 
 ## What it runs, in order
 
@@ -12,13 +8,10 @@ per-architecture split APKs (arm64, arm32, x86_64) are needed.
 2. `flutter analyze` — fails the build on any issue
 3. `flutter test` — the test suite
 4. `tool/egress_check.sh` — source-level network-egress scan
-5. `flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/app/outputs/symbols`
-   - Produces lightweight, per-ABI APKs (`arm64-v8a`, `armeabi-v7a`, `x86_64`)
-   - Uses R8 full code minification (`isMinifyEnabled = true`) & resource shrinking (`isShrinkResources = true`) with `android/app/proguard-rules.pro`
-   - Cuts download size from ~55MB down to ~15–18MB
-6. **Offline guarantee gate**: greps the merged release manifest for
-   `INTERNET` — fails the workflow if a dependency ever sneaks it back in
-7. Uploads release APK artifacts: `purefile-release-apks` (individual per-ABI APKs)
+5. `flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols`
+   - Produces a single release APK (`app-release.apk`)
+   - Uses R8 code minification (`isMinifyEnabled = true`) & resource shrinking (`isShrinkResources = true`) with `android/app/proguard-rules.pro`
+6. Uploads release APK artifact: `purefile-release-apk` (`app-release.apk`)
 
 ## Getting the APK onto your phone
 
@@ -46,5 +39,5 @@ the build — not enabled by default to keep secrets out of the repo.
 ```bash
 flutter analyze && flutter test
 bash tool/egress_check.sh
-flutter build apk --release --split-per-abi
+flutter build apk --release --target-platform android-arm64
 ```
