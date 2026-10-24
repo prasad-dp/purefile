@@ -80,21 +80,31 @@ claude-gemini --resume
 
 ---
 
-## 4. Configuration & Model Mappings
+## 4. Top-Tier Model Mappings
 
 The LiteLLM configuration is located at:
 `C:\Users\prasa\.litellm\config.yaml`
 
-By default, requests are routed as follows:
-| Claude Model Name | Routed Gemini Model |
-| :--- | :--- |
-| `claude-3-7-sonnet` | `gemini/gemini-2.5-pro` |
-| `claude-3-5-sonnet` | `gemini/gemini-2.5-pro` |
-| `claude-3-opus` | `gemini/gemini-2.5-pro` |
-| `claude-3-5-haiku` | `gemini/gemini-2.5-flash` |
-| `claude-3-haiku` | `gemini/gemini-2.5-flash` |
+By default, requests are routed to Google's top-tier models:
 
-To switch models or add custom settings, edit `C:\Users\prasa\.litellm\config.yaml`.
+| Claude Request / Alias | Target Google Gemini Model | Tier & Purpose |
+| :--- | :--- | :--- |
+| `claude-3-7-sonnet` (default) | `gemini/gemini-2.5-pro` | **Top-Tier Flagship**: Code generation, reasoning, tool execution |
+| `claude-3-5-sonnet` | `gemini/gemini-2.5-pro` | **Top-Tier Flagship**: Code generation & architecture |
+| `claude-3-opus` | `gemini/gemini-2.5-pro` | **Deep Reasoning**: Complex debugging & planning |
+| `claude-3-5-haiku` | `gemini/gemini-2.5-flash` | **High-Speed Flash**: Sub-agent tasks, fast search & quick edits |
+| `claude-3-haiku` | `gemini/gemini-2.5-flash` | **High-Speed Flash**: Lightweight sub-tasks |
+| `gemini-2.5-pro` | `gemini/gemini-2.5-pro` | Explicit model selection |
+| `gemini-2.5-flash` | `gemini/gemini-2.5-flash` | Explicit model selection |
+| `gemini-3.1-pro-preview`| `gemini/gemini-3.1-pro-preview` | Next-generation experimental preview |
+
+### Selecting a Specific Model:
+You can also launch Claude Code with any model directly:
+```powershell
+claude-gemini --model gemini-2.5-pro
+claude-gemini --model gemini-2.5-flash
+claude-gemini --model gemini-3.1-pro-preview
+```
 
 ---
 
