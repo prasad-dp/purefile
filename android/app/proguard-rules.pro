@@ -1,3 +1,7 @@
+# Disable multi-pass bytecode optimization (keeps shrinking & obfuscation enabled).
+# Prevents R8 from spending 15+ minutes optimizing ML Kit & Play Services dependencies.
+-dontoptimize
+
 # Flutter wrapper & core
 -keep class io.flutter.app.** { *; }
 -keep class io.flutter.plugin.** { *; }
