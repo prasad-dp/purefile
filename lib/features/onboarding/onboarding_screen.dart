@@ -150,19 +150,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.all(24),
-              child: FilledButton(
-                onPressed: () {
-                  if (_page == pages.length - 1) {
-                    _finish();
-                  } else {
-                    _controller.nextPage(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOutCubic,
-                    );
-                  }
-                },
-                child: Text(_page == pages.length - 1 ? loc.getStarted : loc.next),
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () {
+                    PfHaptics.tap();
+                    if (_page == pages.length - 1) {
+                      _finish();
+                    } else {
+                      _controller.nextPage(
+                        duration: const Duration(milliseconds: 250),
+                        curve: Curves.easeOutCubic,
+                      );
+                    }
+                  },
+                  child: Text(_page == pages.length - 1 ? loc.getStarted : loc.next),
+                ),
               ),
             ),
           ],

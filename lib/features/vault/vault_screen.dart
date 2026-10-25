@@ -518,9 +518,24 @@ class _SoftLockedView extends ConsumerWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.fingerprint_rounded,
-              size: 72, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(height: 12),
+          Container(
+            width: 88,
+            height: 88,
+            decoration: BoxDecoration(
+              gradient: PfColors.heroGradient,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: PfColors.primaryLight.withValues(alpha: 0.3),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: const Icon(Icons.fingerprint_rounded,
+                size: 44, color: Colors.white),
+          ),
+          const SizedBox(height: 20),
           Text(loc.vaultSoftLockTitle,
               style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 24),

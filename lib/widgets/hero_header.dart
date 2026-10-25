@@ -23,36 +23,81 @@ class HeroHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(gradient: PfColors.heroGradient),
+      decoration: BoxDecoration(
+        gradient: PfColors.heroGradient,
+        boxShadow: [
+          BoxShadow(
+            color: PfColors.primaryLight.withValues(alpha: 0.28),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 12, 16),
+          padding: const EdgeInsets.fromLTRB(20, 10, 14, 18),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.9,
-                    color: Colors.white,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.9,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.20),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.35),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.shield_rounded, size: 10, color: Colors.white),
+                          SizedBox(width: 4),
+                          Text(
+                            'OFFLINE',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
               ?leading,
               for (final action in _actions)
                 Padding(
-                  padding: const EdgeInsets.only(left: 4),
+                  padding: const EdgeInsets.only(left: 6),
                   child: IconButton(
-                    onPressed: action.onPressed,
+                    onPressed: () {
+                      PfHaptics.tap();
+                      action.onPressed();
+                    },
                     tooltip: action.tooltip,
-                    // White-tinted circles keep the actions legible on the
-                    // gradient (iOS-style tinted icon buttons).
                     style: IconButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: 0.16),
+                      backgroundColor: Colors.white.withValues(alpha: 0.18),
+                      minimumSize: const Size(40, 40),
+                      padding: const EdgeInsets.all(8),
                     ),
                     icon: Icon(action.icon, size: 20, color: Colors.white),
                   ),

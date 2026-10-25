@@ -849,18 +849,19 @@ class _PickStage extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Header summary card
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  // Gradient icon plate matching the home card language.
                   Container(
                     width: 48,
                     height: 48,
@@ -869,13 +870,13 @@ class _PickStage extends StatelessWidget {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: [
-                          tool.category.color.withValues(alpha: 0.18),
+                          tool.category.color.withValues(alpha: 0.22),
                           tool.category.color.withValues(alpha: 0.08),
                         ],
                       ),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: tool.category.color.withValues(alpha: 0.25),
+                        color: tool.category.color.withValues(alpha: 0.3),
                       ),
                     ),
                     child: Icon(tool.icon,
@@ -883,30 +884,170 @@ class _PickStage extends StatelessWidget {
                   ),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: Text(
-                      tool.subtitle,
-                      style: const TextStyle(
-                          fontSize: 15, height: 1.35, letterSpacing: -0.2),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tool.title,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          tool.subtitle,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.3,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 16),
+          // Large tactile drop & pick canvas
+          Expanded(
+            child: InkWell(
+              onTap: () {
+                PfHaptics.tap();
+                onPick();
+              },
+              borderRadius: BorderRadius.circular(24),
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      tool.category.color.withValues(alpha: isDark ? 0.08 : 0.04),
+                      tool.category.color.withValues(alpha: isDark ? 0.03 : 0.01),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: tool.category.color.withValues(alpha: 0.35),
+                    width: 1.5,
+                  ),
+                ),
+                child: Center(
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 76,
+                            height: 76,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: [
+                                  tool.category.color.withValues(alpha: 0.24),
+                                  tool.category.color.withValues(alpha: 0.04),
+                                ],
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.cloud_upload_outlined,
+                              size: 38,
+                              color: tool.category.color,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Select files to begin',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            spec.maxFiles == 1
+                                ? 'Single file supported'
+                                : 'Tap to browse or choose multiple files',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          if (spec.allowedMagic != null &&
+                              spec.allowedMagic!.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              alignment: WrapAlignment.center,
+                              children: [
+                                for (final m in spec.allowedMagic!)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 9, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: tool.category.color
+                                          .withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: tool.category.color
+                                            .withValues(alpha: 0.25),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      m.name.toUpperCase(),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.5,
+                                        color: tool.category.color,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: onPick,
+            onPressed: () {
+              PfHaptics.tap();
+              onPick();
+            },
             icon: const Icon(Icons.file_open_rounded),
             label: Text(loc.pickFiles),
           ),
-          const Spacer(),
-          Text(
-            loc.pipelinePreviewNote,
-            style: Theme.of(context)
-                .textTheme
-                .bodySmall
-                ?.copyWith(color: scheme.onSurfaceVariant),
-            textAlign: TextAlign.center,
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.shield_outlined, size: 14, color: PfColors.success),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  loc.pipelinePreviewNote,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant, fontSize: 11.5),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -942,6 +1083,7 @@ class _ReadyStage extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final canStart = files.length >= (spec.minFiles ?? 1) && optionsValid;
+    final scheme = Theme.of(context).colorScheme;
 
     final listSection = spec.reorderable
         ? ReorderableListView.builder(
@@ -969,9 +1111,39 @@ class _ReadyStage extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          loc.selectedFiles(files.length, formatMb(totalBytes)),
-          style: Theme.of(context).textTheme.titleMedium,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              loc.selectedFiles(files.length, formatMb(totalBytes)),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            if (spec.reorderable && files.length > 1)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.drag_indicator_rounded, size: 14, color: scheme.primary),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Drag to order',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: 12),
         listSection,
@@ -999,7 +1171,12 @@ class _ReadyStage extends StatelessWidget {
         ],
         const SizedBox(height: 24),
         FilledButton.icon(
-          onPressed: canStart ? onStart : null,
+          onPressed: canStart
+              ? () {
+                  PfHaptics.medium();
+                  onStart();
+                }
+              : null,
           icon: const Icon(Icons.play_arrow_rounded),
           label: Text(loc.start),
         ),
@@ -1016,7 +1193,10 @@ class _ReadyStage extends StatelessWidget {
         ],
         const SizedBox(height: 8),
         OutlinedButton.icon(
-          onPressed: onPickMore,
+          onPressed: () {
+            PfHaptics.tap();
+            onPickMore();
+          },
           icon: const Icon(Icons.add_rounded),
           label: Text(loc.addMore),
         ),
@@ -1039,35 +1219,64 @@ class _RunningStage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            label ?? loc.processing,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 24),
-          LinearProgressIndicator(value: fraction <= 0 ? null : fraction),
-          const SizedBox(height: 8),
-          Text(
-            '${(fraction * 100).toStringAsFixed(0)}%',
-            textAlign: TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .titleLarge
-                ?.copyWith(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 32),
-          OutlinedButton.icon(
-            onPressed: onCancel,
-            icon: const Icon(Icons.close_rounded),
-            label: Text(loc.cancel),
-          ),
-        ],
+    final scheme = Theme.of(context).colorScheme;
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: SizedBox(
+                width: 100,
+                height: 100,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CircularProgressIndicator(
+                      value: fraction <= 0 ? null : fraction,
+                      strokeWidth: 6,
+                      backgroundColor: scheme.primary.withValues(alpha: 0.12),
+                    ),
+                    Center(
+                      child: Text(
+                        fraction <= 0
+                            ? '...'
+                            : '${(fraction * 100).toStringAsFixed(0)}%',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 28),
+            Text(
+              label ?? loc.processing,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+            const SizedBox(height: 36),
+            Center(
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  PfHaptics.tap();
+                  onCancel();
+                },
+                icon: const Icon(Icons.close_rounded),
+                label: Text(loc.cancel),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1230,12 +1439,41 @@ class _DoneStageState extends State<_DoneStage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Icon(Icons.check_circle_rounded, color: scheme.primary, size: 56),
         const SizedBox(height: 8),
+        Center(
+          child: Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: PfColors.success.withValues(alpha: 0.14),
+              border: Border.all(
+                color: PfColors.success.withValues(alpha: 0.35),
+                width: 2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: PfColors.success.withValues(alpha: 0.18),
+                  blurRadius: 18,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.check_rounded,
+              color: PfColors.success,
+              size: 42,
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
         Text(
           loc.doneTitle(_items.length),
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleLarge,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+              ),
         ),
         if (widget.rawResult is OcrResult) ...[
           const SizedBox(height: 16),
@@ -1244,14 +1482,35 @@ class _DoneStageState extends State<_DoneStage> {
         for (final output in _items) ...[
           if (output.savedPercent > 0)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                loc.savedPercent(output.savedPercent),
-                textAlign: TextAlign.center,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
+              padding: const EdgeInsets.only(top: 10),
+              child: Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: PfColors.success.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: PfColors.success.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.trending_down_rounded,
+                          size: 16, color: PfColors.success),
+                      const SizedBox(width: 6),
+                      Text(
+                        loc.savedPercent(output.savedPercent),
+                        style: const TextStyle(
+                          color: PfColors.success,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           if (output.keptOriginal)

@@ -19,6 +19,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String _query = '';
+  final _searchController = TextEditingController();
+  PfCategory? _selectedCategory;
   List<String> _pinnedToolIds = const [
     'pdf-merge',
     'pdf-compress',
@@ -30,6 +32,12 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadFavorites();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadFavorites() async {
@@ -74,7 +82,11 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final tools = kPfTools
+    final filteredByCategory = _selectedCategory == null
+        ? kPfTools
+        : kPfTools.where((t) => t.category == _selectedCategory).toList();
+
+    final tools = filteredByCategory
         .where((t) =>
             _query.isEmpty ||
             t.title.toLowerCase().contains(_query) ||
@@ -86,7 +98,9 @@ class _HomeScreenState extends State<HomeScreen> {
         .toList();
 
     final categories = PfCategory.values
-        .where((c) => tools.any((t) => t.category == c))
+        .where((c) =>
+            (_selectedCategory == null || c == _selectedCategory) &&
+            tools.any((t) => t.category == c))
         .toList();
 
     final width = MediaQuery.sizeOf(context).width;
@@ -120,22 +134,107 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // iOS-search-flavored field: filled capsule, leading glass
-                  // icon, no borders until focus.
                   TextField(
+                    controller: _searchController,
                     onChanged: (v) =>
                         setState(() => _query = v.trim().toLowerCase()),
                     decoration: InputDecoration(
                       hintText: loc.homeSearchHint,
-                      prefixIcon: Icon(Icons.search_rounded,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurfaceVariant),
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      suffixIcon: _query.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear_rounded, size: 20),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _query = '');
+                              },
+                            )
+                          : null,
                       filled: true,
                     ),
                   ),
                   const SizedBox(height: 14),
                   const _PrivacyBadge(),
+                  const SizedBox(height: 16),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    child: Row(
+                      children: [
+                        FilterChip(
+                          label: Text('All (${kPfTools.length})'),
+                          selected: _selectedCategory == null,
+                          onSelected: (_) {
+                            PfHaptics.tap();
+                            setState(() => _selectedCategory = null);
+                          },
+                          showCheckmark: false,
+                          backgroundColor: Colors.transparent,
+                          selectedColor: PfColors.primaryLight.withValues(alpha: 0.18),
+                          side: BorderSide(
+                            color: _selectedCategory == null
+                                ? (Theme.of(context).brightness == Brightness.dark
+                                    ? PfColors.primaryDark
+                                    : PfColors.primaryLight)
+                                : Theme.of(context).dividerColor.withValues(alpha: 0.25),
+                            width: 1.2,
+                          ),
+                          labelStyle: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: _selectedCategory == null
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: _selectedCategory == null
+                                ? (Theme.of(context).brightness == Brightness.dark
+                                    ? PfColors.primaryDark
+                                    : PfColors.primaryLight)
+                                : null,
+                          ),
+                        ),
+                        for (final c in PfCategory.values) ...[
+                          const SizedBox(width: 8),
+                          FilterChip(
+                            avatar: Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: c.color,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            label: Text(
+                              '${categoryLabel(loc, c)} (${kPfTools.where((t) => t.category == c).length})',
+                            ),
+                            selected: _selectedCategory == c,
+                            onSelected: (_) {
+                              PfHaptics.tap();
+                              setState(() =>
+                                  _selectedCategory = _selectedCategory == c ? null : c);
+                            },
+                            showCheckmark: false,
+                            backgroundColor: Colors.transparent,
+                            selectedColor: c.color.withValues(alpha: 0.16),
+                            side: BorderSide(
+                              color: _selectedCategory == c
+                                  ? c.color
+                                  : Theme.of(context).dividerColor.withValues(alpha: 0.25),
+                              width: 1.2,
+                            ),
+                            labelStyle: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: _selectedCategory == c
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: _selectedCategory == c ? c.color : null,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -249,32 +348,66 @@ class _PrivacyBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        gradient: PfColors.heroGradient,
-        borderRadius: BorderRadius.circular(14),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? [
+                  const Color(0xFF142028),
+                  const Color(0xFF10161D),
+                ]
+              : [
+                  const Color(0xFFE6FFFA),
+                  const Color(0xFFF0FDF4),
+                ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark
+              ? PfColors.primaryDark.withValues(alpha: 0.25)
+              : PfColors.primaryLight.withValues(alpha: 0.28),
+          width: 1,
+        ),
         boxShadow: [
           BoxShadow(
-            color: PfColors.primaryLight.withValues(alpha: 0.25),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: PfColors.primaryLight.withValues(alpha: isDark ? 0.08 : 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.verified_user_rounded, size: 18, color: Colors.white),
-          const SizedBox(width: 8),
-          Flexible(
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? PfColors.primaryDark.withValues(alpha: 0.18)
+                  : PfColors.primaryLight.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(
+              Icons.verified_user_rounded,
+              size: 16,
+              color: isDark ? PfColors.primaryDark : PfColors.primaryLight,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
             child: Text(
               loc.privacyBadge,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.1,
-                  ),
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.1,
+                color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF0F172A),
+              ),
             ),
           ),
         ],

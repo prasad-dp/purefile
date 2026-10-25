@@ -210,6 +210,76 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const PfSectionHeader('Storage & Cache'),
+          if (_tempCacheBytes != null && _outputsBytes != null && ((_tempCacheBytes! + _outputsBytes!) > 0))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      height: 8,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF2C2C2E)
+                          : const Color(0xFFE5E5EA),
+                      child: Row(
+                        children: [
+                          if (_tempCacheBytes! > 0)
+                            Flexible(
+                              flex: (_tempCacheBytes! ~/ 1024).clamp(1, 10000),
+                              child: Container(color: PfColors.warning),
+                            ),
+                          if (_outputsBytes! > 0)
+                            Flexible(
+                              flex: (_outputsBytes! ~/ 1024).clamp(1, 10000),
+                              child: Container(color: PfColors.categoryZip),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: PfColors.warning,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Cache: ${formatMb(_tempCacheBytes!)}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: PfColors.categoryZip,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Outputs: ${formatMb(_outputsBytes!)}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           PfSection(
             child: Column(
               children: [
