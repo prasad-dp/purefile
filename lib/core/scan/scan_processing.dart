@@ -278,6 +278,44 @@ enum ScanFilter {
 
   /// Crisp high-contrast black & white for printable text.
   monochrome,
+
+  /// Adobe Scan Whiteboard mode: cleans glare, whitens background, and boosts marker ink.
+  whiteboard,
+}
+
+/// Adobe Scan Whiteboard filter: lifts background to clean white and boosts
+/// color contrast of dry-erase markers (blue, red, green, black).
+img.Image enhanceWhiteboard(img.Image src) {
+  final enhanced = enhanceDocument(src, preserveColor: true);
+  final out = img.Image(width: enhanced.width, height: enhanced.height, numChannels: 3);
+  for (var y = 0; y < enhanced.height; y++) {
+    for (var x = 0; x < enhanced.width; x++) {
+      final p = enhanced.getPixel(x, y);
+      final lum = p.luminance;
+      if (lum >= 195) {
+        out.setPixelRgba(x, y, 255, 255, 255, 255);
+      } else {
+        final r = p.r.toDouble();
+        final g = p.g.toDouble();
+        final b = p.b.toDouble();
+        final maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        final minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        final delta = maxC - minC;
+        if (delta > 22.0) {
+          // Colorful marker: boost saturation
+          final rOut = ((r - lum) * 1.4 + lum).clamp(0.0, 255.0).round();
+          final gOut = ((g - lum) * 1.4 + lum).clamp(0.0, 255.0).round();
+          final bOut = ((b - lum) * 1.4 + lum).clamp(0.0, 255.0).round();
+          out.setPixelRgba(x, y, rOut, gOut, bOut, 255);
+        } else {
+          // Black / dark ink: deepen
+          final v = (lum * 0.72).clamp(0.0, 255.0).round();
+          out.setPixelRgba(x, y, v, v, v, 255);
+        }
+      }
+    }
+  }
+  return out;
 }
 
 /// High-contrast binary monochrome for sharp printed text.

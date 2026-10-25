@@ -32,7 +32,13 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     temp = Directory.systemTemp.createTempSync('pf_history');
-    container = ProviderContainer();
+    container = ProviderContainer(
+      overrides: [
+        historyProvider.overrideWithValue(
+          HistoryStore(clock: () => DateTime(2026, 9, 24, 12)),
+        ),
+      ],
+    );
   });
 
   tearDown(() {

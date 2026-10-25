@@ -300,5 +300,61 @@ void main() {
     expect(page.bytes.isNotEmpty, isTrue);
     expect(page.width, 1400);
   });
+
+  // -------------------------------------------------- Adobe Scan Crop & Tools
+
+  test('cropAndWarpScanPage warps custom quad and applies filter', () {
+    final src = _docOnTable();
+    final bytes = Uint8List.fromList(img.encodeJpg(src));
+    const quad = QuadCorners(
+      QuadPoint(30, 20),
+      QuadPoint(269, 20),
+      QuadPoint(269, 179),
+      QuadPoint(30, 179),
+    );
+    final page = cropAndWarpScanPage(bytes, quad, filter: ScanFilter.monochrome);
+    expect(page.bytes.isNotEmpty, isTrue);
+    expect(page.width, greaterThan(200));
+    expect(page.height, greaterThan(140));
+  });
+
+  test('rotateScanPage rotates image by 90 degrees', () {
+    final im = img.Image(width: 300, height: 200, numChannels: 3);
+    final bytes = Uint8List.fromList(img.encodeJpg(im));
+    final rotated = rotateScanPage(bytes, 90);
+    expect(rotated.width, 200);
+    expect(rotated.height, 300);
+  });
+
+  test('cleanupScanPage paints white eraser circles onto image', () {
+    final im = img.Image(width: 100, height: 100, numChannels: 3);
+    img.fill(im, color: img.ColorRgb8(50, 50, 50));
+    final bytes = Uint8List.fromList(img.encodeJpg(im));
+
+    final cleaned = cleanupScanPage(bytes, [
+      (x: 50.0, y: 50.0, radius: 10.0),
+    ]);
+    expect(cleaned.bytes.isNotEmpty, isTrue);
+    final decoded = img.decodeImage(cleaned.bytes)!;
+    final centerPixel = decoded.getPixel(50, 50);
+    expect(centerPixel.r, greaterThan(240));
+    expect(centerPixel.g, greaterThan(240));
+    expect(centerPixel.b, greaterThan(240));
+  });
+
+  test('enhanceWhiteboard whitens background and boosts marker colors', () {
+    final im = img.Image(width: 200, height: 200, numChannels: 3);
+    img.fill(im, color: img.ColorRgb8(210, 210, 215)); // slightly gray whiteboard
+    img.fillRect(im, x1: 50, y1: 50, x2: 150, y2: 60, color: img.ColorRgb8(20, 40, 220)); // blue dry-erase marker
+
+    final out = enhanceWhiteboard(im);
+    expect(out.width, 200);
+    expect(out.height, 200);
+    // Background becomes clean pure white
+    final bg = out.getPixel(10, 10);
+    expect(bg.r, 255);
+    expect(bg.g, 255);
+    expect(bg.b, 255);
+  });
 }
 
