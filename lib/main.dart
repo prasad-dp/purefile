@@ -12,6 +12,7 @@ import 'core/share_intake/share_intake.dart';
 /// is surfaced in Settings → Privacy dashboard → Crash log, and the app
 /// never white-screens. F15: one shared store for writers and readers.
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   final crashLog = CrashLogStore();
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
