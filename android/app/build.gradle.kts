@@ -57,8 +57,8 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -81,6 +81,7 @@ flutter {
 // works fully offline (no Play Services model downloads — airplane mode OK).
 // Latin ships bundled with the plugin; the rest are compileOnly there.
 dependencies {
+    implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
