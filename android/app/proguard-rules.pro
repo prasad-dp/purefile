@@ -57,3 +57,22 @@
 }
 -dontwarn javax.annotation.**
 
+# Application Host
+-keep class com.purefile.purefile.** { *; }
+
+# AndroidX & AppCompat
+-keep class androidx.appcompat.** { *; }
+-keep class androidx.fragment.** { *; }
+-keep class androidx.lifecycle.** { *; }
+-keep class com.google.android.material.** { *; }
+
+# PDFx & Pigeon Platform Channels
+-keep class io.scer.pdfx.** { *; }
+-keep class dev.flutter.pigeon.** { *; }
+
+# Dart JNI Plugins
+-keep class com.github.dart_lang.jni.** { *; }
+-keep class com.github.dart_lang.jni_flutter.** { *; }
+
+# Google ML Kit Commons
+-keep class com.google_mlkit_commons.** { *; }
