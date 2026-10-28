@@ -66,10 +66,6 @@
 -keep class androidx.lifecycle.** { *; }
 -keep class com.google.android.material.** { *; }
 
-# Google Mobile Ads (AdMob)
--keep class com.google.android.gms.ads.** { *; }
--dontwarn com.google.android.gms.ads.**
--keep class io.flutter.plugins.googlemobileads.** { *; }
 
 # Google Play In-App Purchase / Billing
 -keep class com.android.billingclient.** { *; }

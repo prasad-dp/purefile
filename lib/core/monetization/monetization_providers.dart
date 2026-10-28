@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'ads_service.dart';
 import 'billing_service.dart';
 
 /// App-wide BillingService singleton provider.
@@ -37,12 +36,4 @@ class ProNotifier extends StateNotifier<bool> {
 final isProProvider = StateNotifierProvider<ProNotifier, bool>((ref) {
   final billing = ref.watch(billingServiceProvider);
   return ProNotifier(billing);
-});
-
-/// App-wide AdsService singleton provider.
-final adsServiceProvider = Provider<AdsService>((ref) {
-  final isPro = ref.watch(isProProvider);
-  final service = AdsService(isProGetter: () => isPro);
-  ref.onDispose(service.dispose);
-  return service;
 });

@@ -47,9 +47,8 @@ class _ShareIntakeBootState extends ConsumerState<_ShareIntakeBoot> {
     super.initState();
     // Registers the cold-start pull + warm-share stream once for the app.
     ref.read(shareIntakeProvider.notifier).start();
-    // Initialize monetization and ads safely.
+    // Initialize monetization safely.
     ref.read(billingServiceProvider).initialize();
-    ref.read(adsServiceProvider).initialize();
   }
 
   @override

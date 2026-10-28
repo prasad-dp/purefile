@@ -27,11 +27,9 @@ import '../../core/zip_service.dart';
 import '../../core/tools.dart';
 import '../../core/share_intake/share_intake.dart';
 import '../../core/theme.dart' show PfHaptics;
-import '../../core/monetization/monetization_providers.dart';
 import '../../core/validation/validator.dart';
 import '../../core/theme.dart' show PfColors;
 import '../../l10n/generated/app_localizations.dart';
-import '../../widgets/ad_banner_widget.dart';
 import '../../widgets/file_chip.dart';
 
 /// The shared pipeline every tool uses (docs/architecture.md):
@@ -1098,11 +1096,6 @@ class _DoneStageState extends ConsumerState<_DoneStage> {
   void initState() {
     super.initState();
     _items = List<OutputInfo>.from(widget.outputs);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(ref.read(adsServiceProvider).showInterstitialIfAllowed());
-      }
-    });
   }
 
   @override
@@ -1349,8 +1342,6 @@ class _DoneStageState extends ConsumerState<_DoneStage> {
               ),
             ),
           ),
-        const SizedBox(height: 16),
-        const AdBannerWidget(),
       ],
     );
   }

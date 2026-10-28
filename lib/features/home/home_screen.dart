@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme.dart';
 import '../../core/tools.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../../widgets/ad_banner_widget.dart';
 import '../../widgets/hero_header.dart';
 import '../../widgets/theme_toggle.dart';
 import '../../widgets/tool_card.dart';
@@ -94,7 +93,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final crossAxisCount = width >= 900 ? 4 : (width >= 560 ? 3 : 2);
 
     return Scaffold(
-      bottomNavigationBar: const AdBannerWidget(),
       body: CustomScrollView(
         slivers: [
           SliverHeroHeader(
