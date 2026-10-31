@@ -19,7 +19,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String _query = '';
-  final _searchController = TextEditingController();
+  late final TextEditingController _searchController;
+  late final FocusNode _searchFocusNode;
   PfCategory? _selectedCategory;
   List<String> _pinnedToolIds = const [
     'pdf-merge',
@@ -31,13 +32,46 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _searchController = TextEditingController();
+    _searchFocusNode = FocusNode();
+    _searchFocusNode.addListener(_onSearchFocusChanged);
     _loadFavorites();
+  }
+
+  void _onSearchFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _searchFocusNode.removeListener(_onSearchFocusChanged);
+    _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _clearSearch() {
+    if (_query.isNotEmpty || _searchController.text.isNotEmpty) {
+      setState(() {
+        _query = '';
+        _searchController.clear();
+      });
+    }
+    _searchFocusNode.unfocus();
+  }
+
+  void _handleBack() {
+    final hasKeyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    if (hasKeyboard || _searchFocusNode.hasFocus) {
+      _searchFocusNode.unfocus();
+      if (_query.isEmpty && _searchController.text.isEmpty) {
+        if (mounted) setState(() {});
+      }
+    } else if (_query.isNotEmpty || _searchController.text.isNotEmpty) {
+      _clearSearch();
+    } else if (_selectedCategory != null) {
+      setState(() => _selectedCategory = null);
+    }
   }
 
   Future<void> _loadFavorites() async {
@@ -105,10 +139,30 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final width = MediaQuery.sizeOf(context).width;
     final crossAxisCount = width >= 900 ? 4 : (width >= 560 ? 3 : 2);
+    final hasKeyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final isSearching = _query.isNotEmpty ||
+        _searchController.text.isNotEmpty ||
+        _searchFocusNode.hasFocus ||
+        _selectedCategory != null ||
+        hasKeyboard;
 
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
+    return PopScope(
+      canPop: !isSearching,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _handleBack();
+      },
+      child: Scaffold(
+        body: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () {
+            if (_searchFocusNode.hasFocus) {
+              _searchFocusNode.unfocus();
+            }
+          },
+          child: CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
           SliverHeroHeader(
             title: loc.appName,
             leading: ThemeToggleIcon(
@@ -136,21 +190,26 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   TextField(
                     controller: _searchController,
+                    focusNode: _searchFocusNode,
                     onChanged: (v) =>
                         setState(() => _query = v.trim().toLowerCase()),
+                    onTapOutside: (_) {
+                      if (_searchFocusNode.hasFocus) {
+                        _searchFocusNode.unfocus();
+                      }
+                    },
                     decoration: InputDecoration(
                       hintText: loc.homeSearchHint,
                       prefixIcon: Icon(
                         Icons.search_rounded,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
-                      suffixIcon: _query.isNotEmpty
+                      suffixIcon: (_query.isNotEmpty ||
+                              _searchController.text.isNotEmpty)
                           ? IconButton(
-                              icon: const Icon(Icons.clear_rounded, size: 20),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _query = '');
-                              },
+                              icon: const Icon(Icons.close_rounded, size: 20),
+                              tooltip: 'Clear search',
+                              onPressed: _clearSearch,
                             )
                           : null,
                       filled: true,
@@ -338,7 +397,9 @@ class _HomeScreenState extends State<HomeScreen> {
           const SliverToBoxAdapter(child: SizedBox(height: 40)),
         ],
       ),
-    );
+    ),
+  ),
+);
   }
 }
 
