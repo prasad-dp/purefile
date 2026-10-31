@@ -55,7 +55,7 @@ const List<PfTool> kPfTools = [
     id: 'pdf_merge',
     route: '/tools/pdf-merge',
     title: 'Merge PDF',
-    subtitle: 'Combine PDFs & images',
+    subtitle: 'Combine 2+ PDF files',
     category: PfCategory.pdf,
     icon: Icons.merge_rounded,
   ),

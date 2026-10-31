@@ -156,6 +156,7 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
               // addFiles — selectFiles overwrote the list with only the
               // newly picked file.
               onPickMore: () => _pickMore(context, controller, loc),
+              onPickAgain: () => _pickAndValidate(context, controller, loc),
             ),
           JobRunning(:final fraction, :final label) => _RunningStage(
               fraction: fraction,
@@ -178,14 +179,14 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
     JobFlowController controller,
     AppLocalizations loc,
   ) async {
+    final spec = _spec(loc);
     final result = await FilePicker.platform.pickFiles(
-      allowMultiple: true,
+      allowMultiple: (spec.maxFiles ?? 2) > 1,
       type: FileType.any,
       withData: false,
     );
     final paths = result?.paths.whereType<String>().toList() ?? const [];
     if (paths.isEmpty) return;
-    final spec = _spec(loc);
     await controller.selectFiles(
       paths,
       allowedMagic: spec.allowedMagic,
@@ -226,9 +227,9 @@ ToolUiSpec toolUiSpec(String toolId) {
     );
   }
   if (toolId == 'pdf_merge') {
-    // F10: 2+ PDFs and/or images in any order, user-reorderable.
+    // Strictly merge 2+ PDFs only (images disallowed).
     return const ToolUiSpec(
-      allowedMagic: {PfMagic.pdf, PfMagic.jpeg, PfMagic.png, PfMagic.webp, PfMagic.heic},
+      allowedMagic: {PfMagic.pdf},
       minFiles: 2,
       reorderable: true,
     );
@@ -1065,6 +1066,7 @@ class _ReadyStage extends StatelessWidget {
     required this.onReorder,
     required this.onStart,
     required this.onPickMore,
+    required this.onPickAgain,
   });
 
   final List<PickedFile> files;
@@ -1078,6 +1080,7 @@ class _ReadyStage extends StatelessWidget {
   final void Function(int oldIndex, int newIndex) onReorder;
   final VoidCallback onStart;
   final VoidCallback onPickMore;
+  final VoidCallback onPickAgain;
 
   @override
   Widget build(BuildContext context) {
@@ -1191,15 +1194,27 @@ class _ReadyStage extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
         ],
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () {
-            PfHaptics.tap();
-            onPickMore();
-          },
-          icon: const Icon(Icons.add_rounded),
-          label: Text(loc.addMore),
-        ),
+        if (spec.maxFiles == 1) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () {
+              PfHaptics.tap();
+              onPickAgain();
+            },
+            icon: const Icon(Icons.swap_horiz_rounded),
+            label: const Text('Change file'),
+          ),
+        ] else if (spec.maxFiles == null || files.length < spec.maxFiles!) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () {
+              PfHaptics.tap();
+              onPickMore();
+            },
+            icon: const Icon(Icons.add_rounded),
+            label: Text(loc.addMore),
+          ),
+        ],
       ],
     );
   }
