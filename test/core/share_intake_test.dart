@@ -202,12 +202,26 @@ void main() {
       expect(eligible.length, 2, reason: 'nothing else accepts a bare zip');
     });
 
-    test('pdf+png mix fits only merge and zip_create', () async {
+    test('pdf+png mix fits zip_create only (merge is strict to PDF)', () async {
       final eligible = await eligibleFor([p('doc.pdf'), p('img.png')]);
-      expect(eligible, containsAll(['pdf_merge', 'zip_create']));
+      expect(eligible, containsAll(['zip_create', 'ocr']));
+      expect(eligible, isNot(contains('pdf_merge')),
+          reason: 'pdf_merge is strict to PDF');
       expect(eligible, isNot(contains('pdf_compress')), reason: 'maxFiles 1');
       expect(eligible, isNot(contains('image_compress')),
           reason: 'pdf is not an image');
+    });
+
+    test('multiple PDFs fit pdf_merge and zip_create', () async {
+      final pdf2 = List<int>.generate(64, (i) => i);
+      pdf2[0] = 0x25;
+      pdf2[1] = 0x50;
+      pdf2[2] = 0x44;
+      pdf2[3] = 0x46; // %PDF
+      File('${fixtures.path}${Platform.pathSeparator}doc2.pdf')
+          .writeAsBytesSync(pdf2);
+      final eligible = await eligibleFor([p('doc.pdf'), p('doc2.pdf')]);
+      expect(eligible, containsAll(['pdf_merge', 'zip_create']));
     });
   });
 }
