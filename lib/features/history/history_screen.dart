@@ -24,9 +24,9 @@ class HistoryScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
 }
-
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   List<HistoryEntry>? _entries;
+  String _filter = 'all';
 
   @override
   void initState() {
@@ -67,119 +67,217 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-    final entries = _entries;
+    final allEntries = _entries;
+
+    final entries = allEntries?.where((e) {
+      if (_filter == 'pdf') return e.fileName.toLowerCase().endsWith('.pdf');
+      if (_filter == 'images') {
+        final n = e.fileName.toLowerCase();
+        return n.endsWith('.jpg') ||
+            n.endsWith('.jpeg') ||
+            n.endsWith('.png') ||
+            n.endsWith('.webp');
+      }
+      if (_filter == 'scan') return e.toolId == 'scan';
+      if (_filter == 'zip') {
+        return e.fileName.toLowerCase().endsWith('.zip') || e.toolId == 'zip';
+      }
+      return true;
+    }).toList();
 
     return Scaffold(
       appBar: AppBar(
         title: Text(loc.historyTitle),
         actions: [
-          IconButton(
-            tooltip: loc.historyClearTitle,
-            icon: const Icon(Icons.delete_sweep_outlined),
-            onPressed: _confirmClear,
-          ),
+          if (allEntries != null && allEntries.isNotEmpty)
+            IconButton(
+              tooltip: loc.historyClearTitle,
+              icon: const Icon(Icons.delete_sweep_outlined),
+              onPressed: _confirmClear,
+            ),
         ],
       ),
-      body: switch (entries) {
+      body: switch (allEntries) {
         null => const Center(child: CircularProgressIndicator()),
         [] => _EmptyState(loc: loc),
-        _ => ListView.builder(
-            padding: const EdgeInsets.only(top: 8, bottom: 32),
-            itemCount: entries.length,
-            itemBuilder: (context, i) {
-              final e = entries[i];
-              // Group into floating cards of soft shadow; keep swipe.
-              return Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: pfGroupH, vertical: 4),
-                child: Dismissible(
-                  key: ValueKey(
-                      '${e.path}-${e.createdAt.millisecondsSinceEpoch}'),
-                  direction: DismissDirection.endToStart,
-                  background: Container(
-                    decoration: BoxDecoration(
-                      color: PfColors.error.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.only(right: 24),
-                    child: const Icon(Icons.delete_outline_rounded,
-                        color: Colors.white),
-                  ),
-                  onDismissed: (_) async {
-                    setState(() => entries.removeAt(i));
-                    await ref.read(historyProvider).remove(e.path);
-                  },
-                  child: Card(
-                    child: ListTile(
-                      leading: _TypePlate(icon: _iconFor(e)),
-                      title: Text(e.fileName,
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(
-                        '${_toolLabel(e.toolId)} · ${_fmtBytes(e.sizeBytes)} · ${_fmtDate(e.createdAt)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: loc.share,
-                            icon: Icon(Icons.ios_share_rounded,
-                                size: 20,
-                                color: Theme.of(context).colorScheme.primary),
-                            onPressed: () => e.isDirectory
-                                ? _shareFolder(e)
-                                : SharePlus.instance.share(
-                                    ShareParams(files: [XFile(e.path)]),
-                                  ),
-                          ),
-                          PopupMenuButton<_HistoryItemAction>(
-                            icon: const Icon(Icons.more_vert_rounded, size: 20),
-                            tooltip: 'More actions',
-                            onSelected: (action) {
-                              switch (action) {
-                                case _HistoryItemAction.saveAs:
-                                  _saveToDevice(e);
-                                case _HistoryItemAction.rename:
-                                  _renameEntry(e);
+        _ => Column(
+            children: [
+              // Filter chips bar
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: Row(
+                    children: [
+                      for (final f in [
+                        ('all', 'All (${allEntries.length})'),
+                        ('pdf', 'PDF (${allEntries.where((e) => e.fileName.toLowerCase().endsWith('.pdf')).length})'),
+                        if (allEntries.any((e) => e.toolId == 'scan'))
+                          ('scan', 'Scan (${allEntries.where((e) => e.toolId == 'scan').length})'),
+                        ('images', 'Images (${allEntries.where((e) {
+                          final n = e.fileName.toLowerCase();
+                          return n.endsWith('.jpg') || n.endsWith('.jpeg') || n.endsWith('.png') || n.endsWith('.webp');
+                        }).length})'),
+                        if (allEntries.any((e) => e.fileName.toLowerCase().endsWith('.zip') || e.toolId == 'zip'))
+                          ('zip', 'ZIP (${allEntries.where((e) => e.fileName.toLowerCase().endsWith('.zip') || e.toolId == 'zip').length})'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(f.$2),
+                            selected: _filter == f.$1,
+                            onSelected: (sel) {
+                              if (sel) {
+                                PfHaptics.tap();
+                                setState(() => _filter = f.$1);
                               }
                             },
-                            itemBuilder: (context) => [
-                              const PopupMenuItem(
-                                value: _HistoryItemAction.saveAs,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.download_rounded, size: 18),
-                                    SizedBox(width: 8),
-                                    Text('Save to Device'),
-                                  ],
-                                ),
-                              ),
-                              const PopupMenuItem(
-                                value: _HistoryItemAction.rename,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.edit_rounded, size: 18),
-                                    SizedBox(width: 8),
-                                    Text('Rename'),
-                                  ],
-                                ),
-                              ),
-                            ],
+                            showCheckmark: false,
+                            backgroundColor: Colors.transparent,
+                            selectedColor: PfColors.primaryLight.withValues(alpha: 0.18),
+                            side: BorderSide(
+                              color: _filter == f.$1
+                                  ? (Theme.of(context).brightness == Brightness.dark
+                                      ? PfColors.primaryDark
+                                      : PfColors.primaryLight)
+                                  : Theme.of(context).dividerColor.withValues(alpha: 0.25),
+                              width: 1.2,
+                            ),
+                            labelStyle: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: _filter == f.$1 ? FontWeight.w700 : FontWeight.w500,
+                              color: _filter == f.$1
+                                  ? (Theme.of(context).brightness == Brightness.dark
+                                      ? PfColors.primaryDark
+                                      : PfColors.primaryLight)
+                                  : null,
+                            ),
                           ),
-                        ],
-                      ),
-                      onTap: () => OpenFilex.open(e.path),
-                    ),
+                        ),
+                    ],
                   ),
                 ),
-              );
-            },
+              ),
+              Expanded(
+                child: entries == null || entries.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No files matching "$_filter"',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            fontSize: 14,
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.only(top: 4, bottom: 32),
+                        itemCount: entries.length,
+                        itemBuilder: (context, i) {
+                          final e = entries[i];
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: pfGroupH, vertical: 4),
+                            child: Dismissible(
+                              key: ValueKey(
+                                  '${e.path}-${e.createdAt.millisecondsSinceEpoch}'),
+                              direction: DismissDirection.endToStart,
+                              background: Container(
+                                decoration: BoxDecoration(
+                                  color: PfColors.error.withValues(alpha: 0.9),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                alignment: Alignment.centerRight,
+                                padding: const EdgeInsets.only(right: 24),
+                                child: const Icon(Icons.delete_outline_rounded,
+                                    color: Colors.white),
+                              ),
+                              onDismissed: (_) async {
+                                setState(() {
+                                  allEntries.remove(e);
+                                });
+                                await ref.read(historyProvider).remove(e.path);
+                              },
+                              child: Card(
+                                child: ListTile(
+                                  leading: _TypePlate(icon: _iconFor(e)),
+                                  title: Text(
+                                    e.fileName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontWeight: FontWeight.w600),
+                                  ),
+                                  subtitle: Text(
+                                    '${_toolLabel(e.toolId)} · ${_fmtBytes(e.sizeBytes)} · ${_fmtDate(e.createdAt)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: loc.share,
+                                        icon: Icon(Icons.ios_share_rounded,
+                                            size: 20,
+                                            color: Theme.of(context).colorScheme.primary),
+                                        onPressed: () => e.isDirectory
+                                            ? _shareFolder(e)
+                                            : SharePlus.instance.share(
+                                                ShareParams(files: [XFile(e.path)]),
+                                              ),
+                                      ),
+                                      PopupMenuButton<_HistoryItemAction>(
+                                        icon: const Icon(Icons.more_vert_rounded, size: 20),
+                                        tooltip: 'More actions',
+                                        onSelected: (action) {
+                                          switch (action) {
+                                            case _HistoryItemAction.saveAs:
+                                              _saveToDevice(e);
+                                            case _HistoryItemAction.rename:
+                                              _renameEntry(e);
+                                          }
+                                        },
+                                        itemBuilder: (context) => [
+                                          const PopupMenuItem(
+                                            value: _HistoryItemAction.saveAs,
+                                            child: Row(
+                                              children: [
+                                                Icon(Icons.download_rounded, size: 18),
+                                                SizedBox(width: 8),
+                                                Text('Save to Device'),
+                                              ],
+                                            ),
+                                          ),
+                                          const PopupMenuItem(
+                                            value: _HistoryItemAction.rename,
+                                            child: Row(
+                                              children: [
+                                                Icon(Icons.edit_rounded, size: 18),
+                                                SizedBox(width: 8),
+                                                Text('Rename'),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                  onTap: () {
+                                    PfHaptics.tap();
+                                    OpenFilex.open(e.path);
+                                  },
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
       },
     );

@@ -88,6 +88,7 @@ abstract final class PfMotion {
 /// platform channels (tests, desktop) never throw.
 abstract final class PfHaptics {
   static void tap() => _safe(() => HapticFeedback.selectionClick());
+  static void medium() => _safe(() => HapticFeedback.mediumImpact());
   static void success() => _safe(() => HapticFeedback.mediumImpact());
   static void warning() => _safe(() => HapticFeedback.heavyImpact());
   static void heavy() => _safe(() => HapticFeedback.heavyImpact());
@@ -153,14 +154,18 @@ abstract final class PfTheme {
       textTheme: _pfTextScheme(isLight),
       cardTheme: CardThemeData(
         margin: EdgeInsets.zero,
-        color: isLight ? PfColors.cardLight : PfColors.cardDark,
-        shape: RoundedRectangleBorder(borderRadius: radius),
-        // Light-mode cards must separate from the #F2F2F7 grouped background
-        // by LIGHT (the iOS way), not hairlines: elevation 1 gives every card
-        // the theme's whisper shadow; surfaceTint stays transparent so M3
-        // tinting can't gray the white fill. Dark cards read via their fill.
-        elevation: isLight ? 1 : 0,
-        shadowColor: Colors.black.withValues(alpha: isLight ? 0.06 : 0.0),
+        color: isLight ? PfColors.cardLight : const Color(0xFF161C22),
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: isLight
+                ? Colors.black.withValues(alpha: 0.06)
+                : Colors.white.withValues(alpha: 0.12),
+            width: 1,
+          ),
+        ),
+        elevation: isLight ? 2 : 0,
+        shadowColor: const Color(0x0F0F172A),
         surfaceTintColor: Colors.transparent,
       ),
       dividerTheme: DividerThemeData(
@@ -174,71 +179,116 @@ abstract final class PfTheme {
         backgroundColor: Colors.transparent,
         centerTitle: false,
         titleTextStyle: TextStyle(
-          fontSize: 17,
+          fontSize: 18,
           fontWeight: FontWeight.w700,
-          letterSpacing: -0.3,
+          letterSpacing: -0.4,
           color: onSurface,
         ),
         iconTheme: IconThemeData(color: scheme.primary),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: isLight ? PfColors.cardLight : PfColors.cardDark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: isLight ? PfColors.cardLight : const Color(0xFF161C22),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(
+            color: isLight
+                ? Colors.black.withValues(alpha: 0.08)
+                : Colors.white.withValues(alpha: 0.14),
+            width: 1,
+          ),
+        ),
         titleTextStyle: TextStyle(
-          fontSize: 17,
+          fontSize: 18,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.3,
           color: onSurface,
         ),
         contentTextStyle: TextStyle(
           fontSize: 14,
-          height: 1.35,
+          height: 1.4,
           color: scheme.onSurfaceVariant,
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           shape: const StadiumBorder(),
-          minimumSize: const Size(0, 50),
-          elevation: 0,
-          textStyle:
-              const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+          minimumSize: const Size(0, 52),
+          elevation: isLight ? 2 : 0,
+          shadowColor: scheme.primary.withValues(alpha: 0.35),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 16,
+            letterSpacing: -0.2,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           shape: const StadiumBorder(),
-          minimumSize: const Size(0, 50),
-          side: BorderSide(color: scheme.primary.withValues(alpha: 0.35)),
+          minimumSize: const Size(0, 52),
+          side: BorderSide(
+            color: scheme.primary.withValues(alpha: 0.45),
+            width: 1.4,
+          ),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+            letterSpacing: -0.1,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          textStyle:
-              const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 15,
+            letterSpacing: -0.1,
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor:
-            isLight ? const Color(0xFFE9E9EE) : const Color(0xFF1C1C1E),
+        fillColor: isLight ? const Color(0xFFF1F5F9) : const Color(0xFF1A222A),
         border: OutlineInputBorder(
-            borderRadius: chipRadius, borderSide: BorderSide.none),
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(
+            color: isLight
+                ? Colors.black.withValues(alpha: 0.08)
+                : Colors.white.withValues(alpha: 0.12),
+            width: 1,
+          ),
+        ),
         enabledBorder: OutlineInputBorder(
-            borderRadius: chipRadius, borderSide: BorderSide.none),
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(
+            color: isLight
+                ? Colors.black.withValues(alpha: 0.06)
+                : Colors.white.withValues(alpha: 0.10),
+            width: 1,
+          ),
+        ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: chipRadius,
-          borderSide: BorderSide(color: scheme.primary, width: 1.5),
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: scheme.primary, width: 2),
         ),
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       ),
       progressIndicatorTheme:
           ProgressIndicatorThemeData(color: scheme.primary),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(borderRadius: chipRadius),
+        side: BorderSide(
+          color: isLight
+              ? Colors.black.withValues(alpha: 0.08)
+              : Colors.white.withValues(alpha: 0.12),
+          width: 1,
+        ),
+      ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: chipRadius),
+        elevation: 6,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
