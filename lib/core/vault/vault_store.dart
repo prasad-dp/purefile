@@ -450,6 +450,9 @@ class VaultStore {
     return dt;
   }
 
+  /// True when the vault is currently in a failed-attempt lockout window.
+  Future<bool> isLockedOut() async => (await getLockoutUntil()) != null;
+
   /// Records a failed attempt. If failed attempts reach threshold (>= 5),
   /// calculates and records a lockout deadline. Returns remaining lockout seconds (0 if not locked).
   Future<int> recordFailedAttempt() async {
