@@ -203,4 +203,108 @@ void main() {
     expect(a.id, matches(RegExp(r'^[0-9a-f]{32}$')));
     expect(a.id, isNot(contains('secret')));
   });
+
+  test('initialize with questions and recovery key enables recovery unlocks', () async {
+    const q1 = 'What was the name of your first school?';
+    const q2 = 'What city were you born in?';
+    const recKey = 'PF-ABCD-EFGH-JKLM-NPQR';
+
+    await vault.initialize(
+      'long enough secret',
+      questions: [
+        const SecurityQuestionAnswer(question: q1, answer: 'Lincoln High'),
+        const SecurityQuestionAnswer(question: q2, answer: 'San Francisco'),
+      ],
+      recoveryKey: recKey,
+    );
+
+    expect(await vault.hasRecovery(), isTrue);
+    final questions = await vault.getSecurityQuestions();
+    expect(questions, [q1, q2]);
+
+    // Import a file to verify file survives recovery
+    final src = await writeSource('doc.txt', bytes(128, 5));
+    await vault.importFile(src);
+
+    vault.hardLock();
+    expect(vault.isUnlocked, isFalse);
+
+    // Wrong answers fail
+    expect(await vault.unlockWithSecurityAnswers(['wrong', 'San Francisco']), isFalse);
+    expect(vault.isUnlocked, isFalse);
+
+    // Correct answers (case-insensitive and trimmed) succeed
+    expect(await vault.unlockWithSecurityAnswers(['  lincoln high  ', 'SAN FRANCISCO']), isTrue);
+    expect(vault.isUnlocked, isTrue);
+    expect((await vault.loadItems()).length, 1);
+
+    vault.hardLock();
+
+    // Wrong recovery key fails
+    expect(await vault.unlockWithRecoveryKey('PF-WRONG-KEY'), isFalse);
+    expect(vault.isUnlocked, isFalse);
+
+    // Correct recovery key (ignores dashes and lowercase) succeeds
+    expect(await vault.unlockWithRecoveryKey('pf abcdefghjklmnpqr'), isTrue);
+    expect(vault.isUnlocked, isTrue);
+  });
+
+  test('updateSecret re-wraps vaultKey and allows unlock with new secret', () async {
+    await vault.initialize(
+      'old secret 123',
+      recoveryKey: 'PF-TEST-RECOVERY-KEY',
+    );
+
+    vault.hardLock();
+    expect(await vault.unlockWithRecoveryKey('PF-TEST-RECOVERY-KEY'), isTrue);
+
+    await vault.updateSecret('brand new secret 456');
+    vault.hardLock();
+
+    expect(await vault.unlock('old secret 123'), isFalse);
+    expect(await vault.unlock('brand new secret 456'), isTrue);
+    expect(vault.isUnlocked, isTrue);
+  });
+
+  test('failed attempts trigger lockout with progressive cooldown', () async {
+    await vault.initialize('long enough secret');
+    vault.hardLock();
+
+    expect(await vault.getFailedAttempts(), 0);
+    expect(await vault.isLockedOut(), isFalse);
+
+    for (int i = 1; i <= 4; i++) {
+      final cd = await vault.recordFailedAttempt();
+      expect(cd, 0, reason: 'No cooldown until attempt 5');
+    }
+    expect(await vault.getFailedAttempts(), 4);
+    expect(await vault.isLockedOut(), isFalse);
+
+    // 5th attempt triggers 30s lockout
+    final cd1 = await vault.recordFailedAttempt();
+    expect(cd1, 30);
+    expect(await vault.isLockedOut(), isTrue);
+
+    await vault.resetFailedAttempts();
+    expect(await vault.getFailedAttempts(), 0);
+    expect(await vault.isLockedOut(), isFalse);
+  });
+
+  test('emergencyReset wipes all files and keys without secret', () async {
+    await vault.initialize(
+      'long enough secret',
+      recoveryKey: 'PF-TEST-RECOVERY-KEY',
+    );
+    final src = await writeSource('to_erase.txt', bytes(64));
+    await vault.importFile(src);
+
+    expect(await vault.isInitialized(), isTrue);
+    expect(root.existsSync(), isTrue);
+
+    await vault.emergencyReset();
+
+    expect(await vault.isInitialized(), isFalse);
+    expect(root.existsSync(), isFalse);
+    expect(await vault.hasRecovery(), isFalse);
+  });
 }

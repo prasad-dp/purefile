@@ -28,6 +28,25 @@ class VaultCrypto {
   /// Fresh random 256-bit vault key.
   static Uint8List newVaultKey() => randomBytes(_keyLen);
 
+  /// Normalizes security question answers: lowercase, trim, strip non-alphanumerics.
+  static String normalizeAnswer(String answer) {
+    return answer.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+  }
+
+  /// Normalizes master recovery key: uppercase, strip spaces and dashes.
+  static String normalizeRecoveryKey(String key) {
+    return key.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  }
+
+  /// Generates a human-friendly, high-entropy master recovery key:
+  /// e.g. "PF-7K2M-9B3X-M4T8" (~80 bits entropy, no ambiguous 0/O or 1/I).
+  static String newRecoveryKey() {
+    const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    final rng = Random.secure();
+    final list = List.generate(16, (_) => chars[rng.nextInt(chars.length)]);
+    return 'PF-${list.sublist(0, 4).join()}-${list.sublist(4, 8).join()}-${list.sublist(8, 12).join()}-${list.sublist(12, 16).join()}';
+  }
+
   /// Fresh random [length] bytes from the platform CSPRNG.
   static Uint8List randomBytes(int length) {
     final rng = Random.secure();

@@ -61,6 +61,25 @@ final class VaultItem {
       );
 }
 
+/// One security question and its user-provided answer.
+final class SecurityQuestionAnswer {
+  const SecurityQuestionAnswer({
+    required this.question,
+    required this.answer,
+  });
+
+  final String question;
+  final String answer;
+
+  Map<String, String> toJson() => {'q': question, 'a': answer};
+
+  static SecurityQuestionAnswer fromJson(Map<String, dynamic> json) =>
+      SecurityQuestionAnswer(
+        question: json['q'] as String? ?? '',
+        answer: json['a'] as String? ?? '',
+      );
+}
+
 /// The Private Vault (feature 14). Layout under [rootDir]:
 ///
 /// ```
@@ -81,8 +100,24 @@ class VaultStore {
       : _keyStorage = keyStorage ?? InMemoryKeyStorage();
 
   static const _wrappedKeyStorageKey = 'pf.vault.wrapped.v1';
+  static const _questionsJsonStorageKey = 'pf.vault.questions.json';
+  static const _questionsWrappedStorageKey = 'pf.vault.questions.wrapped';
+  static const _recoveryKeyWrappedStorageKey = 'pf.vault.recovery_key.wrapped';
+  static const _failedAttemptsKey = 'pf.vault.failed_attempts';
+  static const _lockoutUntilKey = 'pf.vault.lockout_until';
   static const manifestName = 'manifest.pfv';
   static const blobSuffix = '.pfv';
+
+  static const List<String> presetQuestions = [
+    'What was the name of your first school?',
+    'What city were you born in?',
+    'What was your first pet\'s name?',
+    'What was your childhood nickname?',
+    'What is your mother\'s maiden name?',
+    'What was the make of your first car?',
+    'What is your favorite book or movie?',
+    'What street did you grow up on?',
+  ];
 
   /// Vault imports are memory-buffered (encrypt in RAM), so cap below the
   /// general per-file pick limit.
@@ -111,7 +146,11 @@ class VaultStore {
 
   /// Creates a fresh vault. Throws [StateError] if one already exists and
   /// [ArgumentError] for a too-short secret.
-  Future<void> initialize(String secret) async {
+  Future<void> initialize(
+    String secret, {
+    List<SecurityQuestionAnswer>? questions,
+    String? recoveryKey,
+  }) async {
     if (await isInitialized()) throw StateError('vault already initialized');
     if (secret.length < 8) throw ArgumentError('secret too short');
     _dir.createSync(recursive: true);
@@ -120,6 +159,24 @@ class VaultStore {
     // worker isolate so the UI never freezes during setup.
     final wrapped = await _wrapKeyWorker(secret, vaultKey);
     await _keyStorage.write(_wrappedKeyStorageKey, base64Encode(wrapped));
+
+    if (questions != null && questions.isNotEmpty) {
+      final qList = [for (final q in questions) q.question];
+      final combinedAnswers =
+          questions.map((q) => VaultCrypto.normalizeAnswer(q.answer)).join('::');
+      final wrappedQuestions = await _wrapKeyWorker(combinedAnswers, vaultKey);
+      await _keyStorage.write(_questionsJsonStorageKey, jsonEncode(qList));
+      await _keyStorage.write(
+          _questionsWrappedStorageKey, base64Encode(wrappedQuestions));
+    }
+
+    if (recoveryKey != null && recoveryKey.trim().isNotEmpty) {
+      final normKey = VaultCrypto.normalizeRecoveryKey(recoveryKey);
+      final wrappedRec = await _wrapKeyWorker(normKey, vaultKey);
+      await _keyStorage.write(
+          _recoveryKeyWrappedStorageKey, base64Encode(wrappedRec));
+    }
+
     _key = vaultKey;
     await _writeManifest(const []);
   }
@@ -279,8 +336,143 @@ class VaultStore {
     if (blob.existsSync()) await secureDelete(blob.path);
   }
 
-  /// Destroys the whole vault: every encrypted blob, the manifest, and the
-  /// wrapped key. Only succeeds with the correct [secret] — verified by
+  /// Checks whether any recovery method (questions or recovery key) is available.
+  Future<bool> hasRecovery() async {
+    final hasQ = await _keyStorage.read(_questionsWrappedStorageKey) != null;
+    final hasK = await _keyStorage.read(_recoveryKeyWrappedStorageKey) != null;
+    return hasQ || hasK;
+  }
+
+  /// Returns the list of configured security questions, or empty list if none.
+  Future<List<String>> getSecurityQuestions() async {
+    final raw = await _keyStorage.read(_questionsJsonStorageKey);
+    if (raw == null) return const [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return [for (final item in list) item.toString()];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Attempts to unlock and recover the vault using answers to the security questions.
+  Future<bool> unlockWithSecurityAnswers(List<String> answers) async {
+    if (_key != null) return true;
+    final wrappedB64 = await _keyStorage.read(_questionsWrappedStorageKey);
+    if (wrappedB64 == null) return false;
+    final blob = base64Decode(wrappedB64);
+    final combined =
+        answers.map((a) => VaultCrypto.normalizeAnswer(a)).join('::');
+    try {
+      _key = await _unwrapKeyWorker(combined, Uint8List.fromList(blob));
+      return true;
+    } on ArgumentError {
+      return false;
+    }
+  }
+
+  /// Attempts to unlock and recover the vault using the Master Recovery Key.
+  Future<bool> unlockWithRecoveryKey(String recoveryKey) async {
+    if (_key != null) return true;
+    final wrappedB64 = await _keyStorage.read(_recoveryKeyWrappedStorageKey);
+    if (wrappedB64 == null) return false;
+    final blob = base64Decode(wrappedB64);
+    final normKey = VaultCrypto.normalizeRecoveryKey(recoveryKey);
+    try {
+      _key = await _unwrapKeyWorker(normKey, Uint8List.fromList(blob));
+      return true;
+    } on ArgumentError {
+      return false;
+    }
+  }
+
+  /// Updates the master password (secret). Vault MUST be unlocked first!
+  Future<void> updateSecret(String newSecret) async {
+    final key = _requireKey();
+    if (newSecret.length < 8) throw ArgumentError('secret too short');
+    final wrapped = await _wrapKeyWorker(newSecret, key);
+    await _keyStorage.write(_wrappedKeyStorageKey, base64Encode(wrapped));
+  }
+
+  /// Updates or configures security questions. Vault MUST be unlocked first!
+  Future<void> updateSecurityQuestions(
+      List<SecurityQuestionAnswer> questions) async {
+    final key = _requireKey();
+    final qList = [for (final q in questions) q.question];
+    final combinedAnswers =
+        questions.map((q) => VaultCrypto.normalizeAnswer(q.answer)).join('::');
+    final wrappedQuestions = await _wrapKeyWorker(combinedAnswers, key);
+    await _keyStorage.write(_questionsJsonStorageKey, jsonEncode(qList));
+    await _keyStorage.write(
+        _questionsWrappedStorageKey, base64Encode(wrappedQuestions));
+  }
+
+  /// Updates or configures master recovery key. Vault MUST be unlocked first!
+  Future<void> updateRecoveryKey(String recoveryKey) async {
+    final key = _requireKey();
+    final normKey = VaultCrypto.normalizeRecoveryKey(recoveryKey);
+    final wrappedRec = await _wrapKeyWorker(normKey, key);
+    await _keyStorage.write(
+        _recoveryKeyWrappedStorageKey, base64Encode(wrappedRec));
+  }
+
+  /// Emergency wipe: permanently erases all encrypted files and all vault keys,
+  /// resetting to uninitialized state without needing a password.
+  Future<void> emergencyReset() async {
+    _key = null;
+    if (_dir.existsSync()) {
+      try {
+        _dir.deleteSync(recursive: true);
+      } catch (_) {}
+    }
+    await _keyStorage.delete(_wrappedKeyStorageKey);
+    await _keyStorage.delete(_questionsJsonStorageKey);
+    await _keyStorage.delete(_questionsWrappedStorageKey);
+    await _keyStorage.delete(_recoveryKeyWrappedStorageKey);
+    await _keyStorage.delete(_failedAttemptsKey);
+    await _keyStorage.delete(_lockoutUntilKey);
+  }
+
+  Future<int> getFailedAttempts() async {
+    final raw = await _keyStorage.read(_failedAttemptsKey);
+    return raw != null ? int.tryParse(raw) ?? 0 : 0;
+  }
+
+  Future<DateTime?> getLockoutUntil() async {
+    final raw = await _keyStorage.read(_lockoutUntilKey);
+    if (raw == null) return null;
+    final dt = DateTime.tryParse(raw);
+    if (dt == null) return null;
+    if (DateTime.now().isAfter(dt)) {
+      await _keyStorage.delete(_lockoutUntilKey);
+      return null;
+    }
+    return dt;
+  }
+
+  /// Records a failed attempt. If failed attempts reach threshold (>= 5),
+  /// calculates and records a lockout deadline. Returns remaining lockout seconds (0 if not locked).
+  Future<int> recordFailedAttempt() async {
+    final current = await getFailedAttempts();
+    final next = current + 1;
+    await _keyStorage.write(_failedAttemptsKey, next.toString());
+
+    if (next >= 5) {
+      final cooldownSeconds = next == 5 ? 30 : (next == 6 ? 60 : 120);
+      final until = DateTime.now().add(Duration(seconds: cooldownSeconds));
+      await _keyStorage.write(_lockoutUntilKey, until.toIso8601String());
+      return cooldownSeconds;
+    }
+    return 0;
+  }
+
+  Future<void> resetFailedAttempts() async {
+    await _keyStorage.delete(_failedAttemptsKey);
+    await _keyStorage.delete(_lockoutUntilKey);
+  }
+
+  /// Destroys the whole vault: every encrypted blob, the manifest, and all
+  /// wrapped keys. Only succeeds with the correct [secret] — verified by
   /// unwrapping before anything is deleted. Returns false on wrong secret.
   Future<bool> reset(String secret) async {
     final wrappedB64 = await _keyStorage.read(_wrappedKeyStorageKey);
@@ -290,9 +482,7 @@ class VaultStore {
     } on ArgumentError {
       return false;
     }
-    _key = null;
-    if (_dir.existsSync()) _dir.deleteSync(recursive: true);
-    await _keyStorage.delete(_wrappedKeyStorageKey);
+    await emergencyReset();
     return true;
   }
 

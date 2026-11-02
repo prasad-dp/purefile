@@ -73,7 +73,7 @@ void main() {
 
     expect(await session.unlockWithSecret('nope'), isFalse);
     expect(state.phase, VaultPhase.lockedHard);
-    expect(state.lastError, 'Wrong secret');
+    expect(state.lastError, startsWith('Wrong secret'));
 
     expect(await session.unlockWithSecret('long enough secret'), isTrue);
     expect(state.phase, VaultPhase.unlocked);
@@ -208,5 +208,111 @@ void main() {
     expect(state.lastError, isNotNull);
     session.clearError();
     expect(state.lastError, isNull);
+  });
+
+  test('initialize with questions and recoveryKey sets recovery info in state', () async {
+    attachFresh();
+    final ok = await session.initialize(
+      'long enough secret',
+      'long enough secret',
+      questions: const [
+        SecurityQuestionAnswer(question: 'Q1', answer: 'A1'),
+        SecurityQuestionAnswer(question: 'Q2', answer: 'A2'),
+      ],
+      recoveryKey: 'PF-TEST-RECOVERY-KEY',
+    );
+    expect(ok, isTrue);
+    expect(state.phase, VaultPhase.unlocked);
+    expect(state.hasRecovery, isTrue);
+    expect(state.recoveryQuestions, ['Q1', 'Q2']);
+  });
+
+  test('recoverWithAnswers resets password and unlocks vault', () async {
+    attachFresh();
+    await session.initialize(
+      'old secret 123',
+      'old secret 123',
+      questions: const [
+        SecurityQuestionAnswer(question: 'What is your pet name?', answer: 'Fluffy'),
+        SecurityQuestionAnswer(question: 'What city?', answer: 'London'),
+      ],
+      recoveryKey: 'PF-TEST-KEY-1234',
+    );
+    await session.lockNow();
+    expect(state.phase, VaultPhase.lockedHard);
+
+    // Wrong answers fail
+    final failOk = await session.recoverWithAnswers(
+      answers: ['Wrong', 'London'],
+      newSecret: 'new secret 456',
+      confirmSecret: 'new secret 456',
+    );
+    expect(failOk, isFalse);
+    expect(state.phase, VaultPhase.lockedHard);
+
+    // Correct answers succeed
+    final successOk = await session.recoverWithAnswers(
+      answers: ['fluffy', 'london'],
+      newSecret: 'new secret 456',
+      confirmSecret: 'new secret 456',
+    );
+    expect(successOk, isTrue);
+    expect(state.phase, VaultPhase.unlocked);
+
+    // Verify the new secret works after hard lock
+    await session.lockNow();
+    expect(await session.unlockWithSecret('new secret 456'), isTrue);
+    expect(state.phase, VaultPhase.unlocked);
+  });
+
+  test('recoverWithRecoveryKey resets password and unlocks vault', () async {
+    attachFresh();
+    await session.initialize(
+      'old secret 123',
+      'old secret 123',
+      recoveryKey: 'PF-TEST-KEY-1234',
+    );
+    await session.lockNow();
+    expect(state.phase, VaultPhase.lockedHard);
+
+    final ok = await session.recoverWithRecoveryKey(
+      recoveryKey: 'pf-test-key-1234',
+      newSecret: 'brand new secret 789',
+      confirmSecret: 'brand new secret 789',
+    );
+    expect(ok, isTrue);
+    expect(state.phase, VaultPhase.unlocked);
+
+    await session.lockNow();
+    expect(await session.unlockWithSecret('brand new secret 789'), isTrue);
+  });
+
+  test('lockout timer enforces wait after 5 failed attempts', () async {
+    attachFresh();
+    await session.initialize('correct secret 123', 'correct secret 123');
+    await session.lockNow();
+
+    for (int i = 1; i <= 4; i++) {
+      expect(await session.unlockWithSecret('wrong'), isFalse);
+      expect(state.isLockedOut, isFalse);
+    }
+
+    // 5th attempt triggers lockout
+    expect(await session.unlockWithSecret('wrong'), isFalse);
+    expect(state.isLockedOut, isTrue);
+    expect(state.lockoutRemainingSeconds, greaterThan(0));
+
+    // Next unlock attempt is rejected immediately due to lockout
+    expect(await session.unlockWithSecret('correct secret 123'), isFalse);
+    expect(state.lastError, contains('Too many failed attempts'));
+  });
+
+  test('emergencyReset completely wipes vault and returns to uninitialized', () async {
+    attachFresh();
+    await session.initialize('long enough secret', 'long enough secret');
+    expect(state.phase, VaultPhase.unlocked);
+
+    await session.emergencyReset();
+    expect(state.phase, VaultPhase.uninitialized);
   });
 }
