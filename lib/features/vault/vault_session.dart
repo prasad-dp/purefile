@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -31,6 +32,10 @@ final class VaultSessionState {
     this.items = const [],
     this.busy = false,
     this.lastError,
+    this.failedAttempts = 0,
+    this.lockoutRemainingSeconds = 0,
+    this.hasRecovery = false,
+    this.recoveryQuestions = const [],
   });
 
   final VaultPhase phase;
@@ -40,11 +45,22 @@ final class VaultSessionState {
   /// Human-facing message for a failed unlock/auth attempt (null = none).
   final String? lastError;
 
+  final int failedAttempts;
+  final int lockoutRemainingSeconds;
+  final bool hasRecovery;
+  final List<String> recoveryQuestions;
+
+  bool get isLockedOut => lockoutRemainingSeconds > 0;
+
   VaultSessionState withPhase(VaultPhase p) => VaultSessionState(
         phase: p,
         items: items,
         busy: busy,
         lastError: lastError,
+        failedAttempts: failedAttempts,
+        lockoutRemainingSeconds: lockoutRemainingSeconds,
+        hasRecovery: hasRecovery,
+        recoveryQuestions: recoveryQuestions,
       );
 
   VaultSessionState withItems(List<VaultItem> i) => VaultSessionState(
@@ -52,14 +68,30 @@ final class VaultSessionState {
         items: i,
         busy: busy,
         lastError: lastError,
+        failedAttempts: failedAttempts,
+        lockoutRemainingSeconds: lockoutRemainingSeconds,
+        hasRecovery: hasRecovery,
+        recoveryQuestions: recoveryQuestions,
       );
 
-  VaultSessionState copyWith({bool? busy, String? lastError}) =>
+  VaultSessionState copyWith({
+    bool? busy,
+    String? lastError,
+    int? failedAttempts,
+    int? lockoutRemainingSeconds,
+    bool? hasRecovery,
+    List<String>? recoveryQuestions,
+  }) =>
       VaultSessionState(
         phase: phase,
         items: items,
         busy: busy ?? this.busy,
         lastError: lastError,
+        failedAttempts: failedAttempts ?? this.failedAttempts,
+        lockoutRemainingSeconds:
+            lockoutRemainingSeconds ?? this.lockoutRemainingSeconds,
+        hasRecovery: hasRecovery ?? this.hasRecovery,
+        recoveryQuestions: recoveryQuestions ?? this.recoveryQuestions,
       );
 }
 
@@ -157,6 +189,22 @@ class VaultSession extends Notifier<VaultSessionState> {
 
   VaultBiometricGate get _gate => _gateOverride ?? localAuthGate;
 
+  Timer? _lockoutTimer;
+
+  void _startLockoutTimer(int seconds) {
+    _lockoutTimer?.cancel();
+    state = state.copyWith(lockoutRemainingSeconds: seconds);
+    _lockoutTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final remaining = state.lockoutRemainingSeconds - 1;
+      if (remaining <= 0) {
+        timer.cancel();
+        state = state.copyWith(lockoutRemainingSeconds: 0, lastError: null);
+      } else {
+        state = state.copyWith(lockoutRemainingSeconds: remaining);
+      }
+    });
+  }
+
   /// Re-evaluates where the session stands (attach / lifecycle changes).
   Future<void> _refreshPhase() async {
     final s = store;
@@ -165,11 +213,34 @@ class VaultSession extends Notifier<VaultSessionState> {
       state = state.withPhase(VaultPhase.uninitialized);
       return;
     }
+
+    final hasRecovery = await s.hasRecovery();
+    final questions = await s.getSecurityQuestions();
+    final failedAttempts = await s.getFailedAttempts();
+    final lockoutUntil = await s.getLockoutUntil();
+    if (lockoutUntil != null) {
+      final remaining = lockoutUntil.difference(DateTime.now()).inSeconds;
+      if (remaining > 0) {
+        _startLockoutTimer(remaining);
+      }
+    }
+
     if (s.isUnlocked) {
       final items = await _safeItems();
-      state = VaultSessionState(phase: VaultPhase.unlocked, items: items);
+      state = VaultSessionState(
+        phase: VaultPhase.unlocked,
+        items: items,
+        hasRecovery: hasRecovery,
+        recoveryQuestions: questions,
+      );
     } else {
-      state = state.withPhase(VaultPhase.lockedHard);
+      state = state
+          .withPhase(VaultPhase.lockedHard)
+          .copyWith(
+            hasRecovery: hasRecovery,
+            recoveryQuestions: questions,
+            failedAttempts: failedAttempts,
+          );
     }
   }
 
@@ -181,8 +252,13 @@ class VaultSession extends Notifier<VaultSessionState> {
     }
   }
 
-  /// Setup: create the vault with [secret] and confirm via [confirm].
-  Future<bool> initialize(String secret, String confirm) async {
+  /// Setup: create the vault with [secret], mandatory [questions], and [recoveryKey].
+  Future<bool> initialize(
+    String secret,
+    String confirm, {
+    List<SecurityQuestionAnswer>? questions,
+    String? recoveryKey,
+  }) async {
     if (secret.length < 8) {
       state = state.copyWith(lastError: 'Secret must be at least 8 characters');
       return false;
@@ -191,8 +267,67 @@ class VaultSession extends Notifier<VaultSessionState> {
       state = state.copyWith(lastError: 'Secrets do not match');
       return false;
     }
+    if (questions != null && questions.isNotEmpty) {
+      for (final q in questions) {
+        if (q.answer.trim().length < 2) {
+          state = state.copyWith(
+              lastError: 'Security answers must be at least 2 characters');
+          return false;
+        }
+      }
+    }
+
     try {
-      await store.initialize(secret);
+      await store.initialize(
+        secret,
+        questions: questions,
+        recoveryKey: recoveryKey,
+      );
+      _biometricsUsable = await _probeBiometrics();
+      await store.resetFailedAttempts();
+      _lockoutTimer?.cancel();
+      state = state.copyWith(failedAttempts: 0, lockoutRemainingSeconds: 0);
+      await _refreshPhase();
+      return true;
+    } catch (e) {
+      state = state.copyWith(lastError: e.toString());
+      return false;
+    }
+  }
+
+  /// Unlock with the master secret. Enforces attempt throttle / cooldown.
+  Future<bool> unlockWithSecret(String secret) async {
+    if (state.isLockedOut) {
+      state = state.copyWith(
+        lastError:
+            'Too many failed attempts. Try again in ${state.lockoutRemainingSeconds}s',
+      );
+      return false;
+    }
+
+    try {
+      final ok = await store.unlock(secret);
+      if (!ok) {
+        final remaining = await store.recordFailedAttempt();
+        final attempts = await store.getFailedAttempts();
+        if (remaining > 0) {
+          _startLockoutTimer(remaining);
+          state = state.copyWith(
+            failedAttempts: attempts,
+            lastError:
+                'Too many failed attempts. Locked for ${remaining}s',
+          );
+        } else {
+          state = state.copyWith(
+            failedAttempts: attempts,
+            lastError: 'Wrong secret ($attempts/5 attempts)',
+          );
+        }
+        return false;
+      }
+      await store.resetFailedAttempts();
+      _lockoutTimer?.cancel();
+      state = state.copyWith(failedAttempts: 0, lockoutRemainingSeconds: 0);
       _biometricsUsable = await _probeBiometrics();
       await _refreshPhase();
       return true;
@@ -202,20 +337,126 @@ class VaultSession extends Notifier<VaultSessionState> {
     }
   }
 
-  /// Unlock with the recovery secret. Always available.
-  Future<bool> unlockWithSecret(String secret) async {
+  /// Recovers the vault using security questions, setting a new secret.
+  Future<bool> recoverWithAnswers({
+    required List<String> answers,
+    required String newSecret,
+    required String confirmSecret,
+  }) async {
+    if (state.isLockedOut) {
+      state = state.copyWith(
+        lastError:
+            'Too many failed attempts. Try again in ${state.lockoutRemainingSeconds}s',
+      );
+      return false;
+    }
+    if (newSecret.length < 8) {
+      state = state.copyWith(lastError: 'New secret must be at least 8 characters');
+      return false;
+    }
+    if (newSecret != confirmSecret) {
+      state = state.copyWith(lastError: 'Secrets do not match');
+      return false;
+    }
+
     try {
-      final ok = await store.unlock(secret);
+      final ok = await store.unlockWithSecurityAnswers(answers);
       if (!ok) {
-        state = state.copyWith(lastError: 'Wrong secret');
+        final remaining = await store.recordFailedAttempt();
+        final attempts = await store.getFailedAttempts();
+        if (remaining > 0) {
+          _startLockoutTimer(remaining);
+          state = state.copyWith(
+            failedAttempts: attempts,
+            lastError:
+                'Too many failed attempts. Locked for ${remaining}s',
+          );
+        } else {
+          state = state.copyWith(
+            failedAttempts: attempts,
+            lastError: 'Incorrect answers ($attempts/5 attempts)',
+          );
+        }
         return false;
       }
+
+      await store.updateSecret(newSecret);
+      await store.resetFailedAttempts();
+      _lockoutTimer?.cancel();
+      state = state.copyWith(failedAttempts: 0, lockoutRemainingSeconds: 0);
       _biometricsUsable = await _probeBiometrics();
       await _refreshPhase();
       return true;
     } catch (e) {
       state = state.copyWith(lastError: e.toString());
       return false;
+    }
+  }
+
+  /// Recovers the vault using the Master Recovery Key, setting a new secret.
+  Future<bool> recoverWithRecoveryKey({
+    required String recoveryKey,
+    required String newSecret,
+    required String confirmSecret,
+  }) async {
+    if (state.isLockedOut) {
+      state = state.copyWith(
+        lastError:
+            'Too many failed attempts. Try again in ${state.lockoutRemainingSeconds}s',
+      );
+      return false;
+    }
+    if (newSecret.length < 8) {
+      state = state.copyWith(lastError: 'New secret must be at least 8 characters');
+      return false;
+    }
+    if (newSecret != confirmSecret) {
+      state = state.copyWith(lastError: 'Secrets do not match');
+      return false;
+    }
+
+    try {
+      final ok = await store.unlockWithRecoveryKey(recoveryKey);
+      if (!ok) {
+        final remaining = await store.recordFailedAttempt();
+        final attempts = await store.getFailedAttempts();
+        if (remaining > 0) {
+          _startLockoutTimer(remaining);
+          state = state.copyWith(
+            failedAttempts: attempts,
+            lastError:
+                'Too many failed attempts. Locked for ${remaining}s',
+          );
+        } else {
+          state = state.copyWith(
+            failedAttempts: attempts,
+            lastError: 'Invalid recovery key ($attempts/5 attempts)',
+          );
+        }
+        return false;
+      }
+
+      await store.updateSecret(newSecret);
+      await store.resetFailedAttempts();
+      _lockoutTimer?.cancel();
+      state = state.copyWith(failedAttempts: 0, lockoutRemainingSeconds: 0);
+      _biometricsUsable = await _probeBiometrics();
+      await _refreshPhase();
+      return true;
+    } catch (e) {
+      state = state.copyWith(lastError: e.toString());
+      return false;
+    }
+  }
+
+  /// Emergency reset: completely wipe the vault, resetting to uninitialized.
+  Future<void> emergencyReset() async {
+    try {
+      await store.emergencyReset();
+      _lockoutTimer?.cancel();
+      state = const VaultSessionState(phase: VaultPhase.uninitialized);
+    } catch (e) {
+      state = state.copyWith(lastError: e.toString());
     }
   }
 
