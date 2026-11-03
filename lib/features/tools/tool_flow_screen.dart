@@ -1032,24 +1032,6 @@ class _PickStage extends StatelessWidget {
             icon: const Icon(Icons.file_open_rounded),
             label: Text(loc.pickFiles),
           ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.shield_outlined, size: 14, color: PfColors.success),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  loc.pipelinePreviewNote,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: scheme.onSurfaceVariant, fontSize: 11.5),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
