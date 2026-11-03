@@ -24,9 +24,7 @@ class _HomeScreenState extends State<HomeScreen> {
   PfCategory? _selectedCategory;
   List<String> _pinnedToolIds = const [
     'pdf_merge',
-    'pdf_compress',
-    'pdf_split',
-    'images_to_pdf',
+    'image_compress',
   ];
 
   @override
