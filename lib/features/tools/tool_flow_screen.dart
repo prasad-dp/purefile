@@ -733,6 +733,19 @@ class SplitOptions extends ConsumerWidget {
     final options = ref.watch(splitOptionsProvider);
     final scheme = Theme.of(context).colorScheme;
 
+    final intervalHasError =
+        options.intervalController.text.trim().isNotEmpty && !options.intervalValid;
+    final rangesHasError =
+        options.rangesController.text.trim().isNotEmpty && !options.rangesValid;
+    final selectionHasError =
+        options.selectionController.text.trim().isNotEmpty && !options.selectionValid;
+
+    final hasError = switch (options.mode) {
+      SplitMode.everyN => intervalHasError,
+      SplitMode.ranges => rangesHasError,
+      SplitMode.extract => selectionHasError,
+    };
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -764,7 +777,7 @@ class SplitOptions extends ConsumerWidget {
                       .state = options.publish(options.mode),
                   decoration: InputDecoration(
                     labelText: loc.splitIntervalLabel,
-                    errorText: options.intervalValid ? null : loc.splitIntervalError,
+                    errorText: intervalHasError ? loc.splitIntervalError : null,
                   ),
                 ),
               SplitMode.ranges => TextField(
@@ -775,7 +788,8 @@ class SplitOptions extends ConsumerWidget {
                   decoration: InputDecoration(
                     labelText: loc.splitRangesLabel,
                     helperText: loc.splitRangesHint,
-                    errorText: options.rangesValid ? null : loc.splitRangesError,
+                    hintText: '1-3, 5, 8-10',
+                    errorText: rangesHasError ? loc.splitRangesError : null,
                   ),
                 ),
               SplitMode.extract => TextField(
@@ -786,11 +800,12 @@ class SplitOptions extends ConsumerWidget {
                   decoration: InputDecoration(
                     labelText: loc.splitSelectionLabel,
                     helperText: loc.splitSelectionHint,
-                    errorText: options.selectionValid ? null : loc.splitSelectionError,
+                    hintText: '2, 5, 9',
+                    errorText: selectionHasError ? loc.splitSelectionError : null,
                   ),
                 ),
             },
-            if (!options.valid) ...[
+            if (hasError) ...[
               const SizedBox(height: 8),
               Text(
                 loc.splitFixInputHint,
