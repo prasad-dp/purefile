@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'core/ads/ad_service.dart';
 import 'core/monetization/monetization_providers.dart';
 import 'core/privacy/crash_log_store.dart';
 import 'core/share_intake/share_intake.dart';
@@ -49,6 +50,8 @@ class _ShareIntakeBootState extends ConsumerState<_ShareIntakeBoot> {
     ref.read(shareIntakeProvider.notifier).start();
     // Initialize monetization safely.
     ref.read(billingServiceProvider).initialize();
+    // Initialize Google Mobile Ads safely.
+    AdService.instance.initialize();
   }
 
   @override

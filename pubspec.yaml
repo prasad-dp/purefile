@@ -32,6 +32,7 @@ dependencies:
   cryptography: ^2.9.0
   receive_sharing_intent: 1.8.1
   in_app_purchase: ^3.2.0
+  google_mobile_ads: ^5.2.0
 
 dev_dependencies:
   flutter_test:

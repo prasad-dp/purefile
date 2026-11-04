@@ -308,3 +308,54 @@ abstract final class PfAdRules {
   * Add App Open Ads for cold sessions (4h cooldown).
   * Run A/B test on frequency caps (2 mins vs 4 mins) to optimize retention vs eCPM.
 
+---
+
+## 7. Required AdMob Ad Units Checklist (For Future Production Setup)
+
+When ready to switch from **Google Test Ads** to **Live Production AdMob Ads**, create the following ad units in the [Google AdMob Console](https://admob.google.com/):
+
+### 7.1. AdMob App IDs (Required at App-Level)
+You need to create your app in AdMob for each platform to get the App IDs:
+* **Android App ID:** Format: `ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX`
+  * Add to `android/app/src/main/AndroidManifest.xml` under `<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="..."/>`
+  * Add to `lib/core/ads/ad_ids.dart` in `_prodAndroidAppId`.
+* **iOS App ID:** Format: `ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX`
+  * Add to `ios/Runner/Info.plist` under `<key>GADApplicationIdentifier</key><string>...</string>`
+  * Add to `lib/core/ads/ad_ids.dart` in `_prodIosAppId`.
+
+---
+
+### 7.2. Ad Units To Create in AdMob Console
+
+| # | Ad Unit Format | AdMob Format Type | Screen Placement & Trigger | Suggested Ad Unit Name | Dart Mapping in `lib/core/ads/ad_ids.dart` |
+| :-: | :--- | :--- | :--- | :--- | :--- |
+| **1** | **Adaptive Banner** | **Banner** (Standard / Adaptive) | Pinned bottom navigation on Home, Tool Flow (Upload & Done), History, and Settings | `PureFile_Android_Banner`<br>`PureFile_iOS_Banner` | `_prodAndroidBannerId`<br>`_prodIosBannerId` |
+| **2** | **Job Completion Interstitial** | **Interstitial** | Triggered on job completion (`JobRunning` → `JobDone`), frequency-capped to max once every 3 min and 2 completed jobs | `PureFile_Android_Interstitial_Done`<br>`PureFile_iOS_Interstitial_Done` | `_prodAndroidInterstitialId`<br>`_prodIosInterstitialId` |
+| **3** | **Native In-Feed Ad** | **Native Advanced** | Grid tile card between PDF and Image tool categories on the Home Screen | `PureFile_Android_Native_Home`<br>`PureFile_iOS_Native_Home` | `_prodAndroidNativeId`<br>`_prodIosNativeId` |
+| **4** | **Rewarded Video Ad** | **Rewarded** | Optional opt-in to temporarily unlock Pro limits (e.g., 100 MB large files or 300+ DPI PDF export) | `PureFile_Android_Rewarded_Perk`<br>`PureFile_iOS_Rewarded_Perk` | `_prodAndroidRewardedId`<br>`_prodIosRewardedId` |
+| **5** | **App Open Ad** *(Optional)* | **App Open** | Cold app launch (max once every 4 hours, disabled for Pro) | `PureFile_Android_AppOpen`<br>`PureFile_iOS_AppOpen` | `_prodAndroidAppOpenId`<br>`_prodIosAppOpenId` |
+
+---
+
+### 7.3. Quick Switch Guide: Moving from Test to Production
+
+All ad IDs are centralized in a single configuration file: [`lib/core/ads/ad_ids.dart`](file:///d:/buff_app/purefile/lib/core/ads/ad_ids.dart).
+
+To transition:
+1. Open `lib/core/ads/ad_ids.dart`.
+2. Set `useTestAds = false`:
+   ```dart
+   static const bool useTestAds = false;
+   ```
+3. Paste the generated AdMob Unit IDs into the respective `_prod...` constants:
+   ```dart
+   static const String _prodAndroidBannerId = 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY';
+   static const String _prodAndroidInterstitialId = 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY';
+   static const String _prodAndroidNativeId = 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY';
+   static const String _prodAndroidRewardedId = 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY';
+   static const String _prodAndroidAppOpenId = 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY';
+   ```
+4. Replace the test Application ID in `android/app/src/main/AndroidManifest.xml` with your real AdMob Android App ID (`ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX`).
+5. For iOS, replace the sample ID in `ios/Runner/Info.plist` with your real AdMob iOS App ID.
+
+

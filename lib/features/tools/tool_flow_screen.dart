@@ -10,6 +10,9 @@ import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/errors.dart';
+import '../../core/ads/ad_service.dart';
+import '../../core/monetization/monetization_providers.dart';
+import '../../widgets/ad_banner_widget.dart';
 import '../../core/file_io.dart';
 import '../../core/formats.dart';
 import '../../core/jobs/copy_through_service.dart';
@@ -102,7 +105,16 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
       if (next.isNotEmpty) _intakeShared();
     });
 
+    // Job completion ad trigger (interstitial, frequency-capped, zero-pro).
+    ref.listen<JobFlowState>(jobFlowProvider, (prev, next) {
+      if (next is JobDone && prev is JobRunning) {
+        final isPro = ref.read(isProProvider);
+        AdService.instance.showJobCompletionInterstitial(isPro: isPro);
+      }
+    });
+
     return Scaffold(
+      bottomNavigationBar: state is JobRunning ? null : const AdBannerWidget(),
       appBar: AppBar(
         title: Text(tool.title),
         actions: [

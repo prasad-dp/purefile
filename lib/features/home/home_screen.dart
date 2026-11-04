@@ -7,6 +7,8 @@ import '../../core/tools.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/hero_header.dart';
 import '../../widgets/theme_toggle.dart';
+import '../../widgets/ad_banner_widget.dart';
+import '../../widgets/ad_native_card.dart';
 import '../../widgets/tool_card.dart';
 
 /// Home: gradient hero, iOS-style search, category-sectioned tool grid.
@@ -151,6 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _handleBack();
       },
       child: Scaffold(
+        bottomNavigationBar: const AdBannerWidget(),
         body: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: () {
@@ -391,6 +394,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 },
               ),
             ),
+            if (category == PfCategory.pdf && _selectedCategory == null)
+              const SliverToBoxAdapter(child: AdNativeCard()),
           ],
           const SliverToBoxAdapter(child: SizedBox(height: 40)),
         ],
