@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme.dart' show PfHaptics, PfMotion;
+import '../../core/theme.dart' show PfColors, PfHaptics, PfMotion;
 import '../../core/tools.dart';
 
 /// Home grid card for one tool (docs/design.md — icon chip spec).
@@ -149,13 +149,13 @@ class _ToolCardState extends State<ToolCard> {
                     ),
                   ),
 
-                  // Pin indicator or category badge
+                  // Pin indicator
                   Positioned(
                     top: 10,
                     right: 10,
                     child: widget.isPinned
                         ? Tooltip(
-                            message: 'Pinned',
+                            message: 'Pinned to Quick Access',
                             child: GestureDetector(
                               behavior: HitTestBehavior.opaque,
                               onTap: () {
@@ -163,20 +163,26 @@ class _ToolCardState extends State<ToolCard> {
                                 widget.onTogglePin?.call();
                               },
                               child: Container(
-                                width: 28,
-                                height: 28,
+                                width: 26,
+                                height: 26,
                                 decoration: BoxDecoration(
-                                  color: Colors.amber.withValues(alpha: 0.20),
+                                  color: isDark
+                                      ? PfColors.primaryDark.withValues(alpha: 0.18)
+                                      : PfColors.primaryLight.withValues(alpha: 0.12),
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: Colors.amber.withValues(alpha: 0.4),
+                                    color: isDark
+                                        ? PfColors.primaryDark.withValues(alpha: 0.35)
+                                        : PfColors.primaryLight.withValues(alpha: 0.25),
                                     width: 1,
                                   ),
                                 ),
-                                child: const Icon(
-                                  Icons.star_rounded,
-                                  size: 16,
-                                  color: Colors.amber,
+                                child: Icon(
+                                  Icons.push_pin_rounded,
+                                  size: 14,
+                                  color: isDark
+                                      ? PfColors.primaryDark
+                                      : PfColors.primaryLight,
                                 ),
                               ),
                             ),

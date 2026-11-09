@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -489,6 +490,12 @@ class _EmptyState extends StatelessWidget {
                 height: 1.4,
                 color: scheme.onSurfaceVariant,
               ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton.tonalIcon(
+              onPressed: () => context.go('/'),
+              icon: const Icon(Icons.grid_view_rounded, size: 18),
+              label: const Text('Browse Tools'),
             ),
           ],
         ),

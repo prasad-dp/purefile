@@ -305,13 +305,29 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
                 child: Row(
                   children: [
-                    const Icon(Icons.star_rounded, size: 20, color: Colors.amber),
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: (Theme.of(context).brightness == Brightness.dark
+                                ? PfColors.primaryDark
+                                : PfColors.primaryLight)
+                            .withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Icon(
+                        Icons.bolt_rounded,
+                        size: 15,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? PfColors.primaryDark
+                            : PfColors.primaryLight,
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     Text(
                       'Quick Access',
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.1,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
                           ),
                     ),
                     const Spacer(),

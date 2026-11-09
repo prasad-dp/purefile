@@ -43,7 +43,7 @@ The Home Screen is the central hub where users search, pick tools, and view Quic
 ├─────────────────────────────────────────┤
 │ PDF Tools Grid (Compress, Merge, Split) │
 ├─────────────────────────────────────────┤
-│ ★ NATIVE AD CARD (Styled as Tool Card)  │ <── Natural break between categories
+│ [NATIVE AD CARD] (Styled as Tool Card)  │ <── Natural break between categories
 ├─────────────────────────────────────────┤
 │ Image Tools Grid (Compress, Convert)    │
 ├─────────────────────────────────────────┤
@@ -116,10 +116,10 @@ Rewarded ads create a **win-win exchange** where free users can temporarily unlo
 ├────────────────────────────────────────────────────────┤
 │  Choose an option:                                     │
 │                                                        │
-│  [★ Upgrade to PureFile Pro ($9.99 Lifetime)]          │
+│  [PRO: Upgrade to PureFile Pro ($9.99 Lifetime)]       │
 │  — Instant unlimited 500 MB files forever              │
 │                                                        │
-│  [▶ Watch a Short Video to Process Once Free]          │
+│  [AD: Watch a Short Video to Process Once Free]        │
 │  — Unlocks this 68 MB file for this single job         │
 └────────────────────────────────────────────────────────┘
 ```

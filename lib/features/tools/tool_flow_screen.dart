@@ -984,7 +984,7 @@ class _PickStage extends StatelessWidget {
                               ),
                             ),
                             child: Icon(
-                              Icons.cloud_upload_outlined,
+                              Icons.file_upload_outlined,
                               size: 38,
                               color: tool.category.color,
                             ),
@@ -1521,7 +1521,7 @@ class _DoneStageState extends State<_DoneStage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.trending_down_rounded,
+                      const Icon(Icons.arrow_downward_rounded,
                           size: 16, color: PfColors.success),
                       const SizedBox(width: 6),
                       Text(
@@ -1563,16 +1563,48 @@ class _DoneStageState extends State<_DoneStage> {
             ),
         ],
         const SizedBox(height: 16),
-        for (final output in _items)
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.insert_drive_file_rounded),
-              title: Text(output.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(formatMb(output.sizeBytes)),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
+        for (final output in _items) ...[
+          Builder(builder: (context) {
+            final lower = output.name.toLowerCase();
+            final Color typeColor = lower.endsWith('.pdf')
+                ? PfColors.categoryPdf
+                : (lower.endsWith('.jpg') ||
+                        lower.endsWith('.jpeg') ||
+                        lower.endsWith('.png') ||
+                        lower.endsWith('.webp'))
+                    ? PfColors.categoryImage
+                    : lower.endsWith('.zip')
+                        ? PfColors.categoryZip
+                        : PfColors.primaryLight;
+            final IconData typeIcon = lower.endsWith('.pdf')
+                ? Icons.picture_as_pdf_rounded
+                : (lower.endsWith('.jpg') ||
+                        lower.endsWith('.jpeg') ||
+                        lower.endsWith('.png') ||
+                        lower.endsWith('.webp'))
+                    ? Icons.image_rounded
+                    : lower.endsWith('.zip')
+                        ? Icons.folder_zip_rounded
+                        : Icons.insert_drive_file_rounded;
+
+            return Card(
+              child: ListTile(
+                leading: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: typeColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(typeIcon, color: typeColor, size: 20),
+                ),
+                title: Text(output.name,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(formatMb(output.sizeBytes)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
                     tooltip: loc.share,
                     icon: const Icon(Icons.share_rounded),
                     onPressed: () {
@@ -1623,9 +1655,11 @@ class _DoneStageState extends State<_DoneStage> {
                 ],
               ),
             ),
-          ),
+          );
+        }),
       ],
-    );
+    ],
+  );
   }
 }
 
