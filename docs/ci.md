@@ -11,8 +11,7 @@
 5. `flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols`
    - Produces a single universal release APK (`app-release.apk`)
    - Uses Flutter Dart AOT symbol obfuscation with comprehensive ProGuard rules
-6. **Offline guarantee gate**: verifies the merged release manifest is INTERNET-free
-7. Uploads release APK artifact: `purefile-release-apk` (`app-release.apk`)
+6. Uploads release APK artifact: `purefile-release-apk` (`app-release.apk`)
 
 ## Getting the APK onto your phone
 

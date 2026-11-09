@@ -36,6 +36,13 @@ abstract final class PfColors {
   static const Color error = Color(0xFFDC2626);
   static const Color info = Color(0xFF0284C7);
 
+  // Muted text colors.
+  static const Color textMutedLight = Color(0xFF64748B);
+  static const Color textMutedDark = Color(0xFF94A3B8);
+
+  static Color textMuted(bool isDark) =>
+      isDark ? textMutedDark : textMutedLight;
+
   // iOS-grouped surfaces (F19b): systemGroupedBackground + secondary.
   static const Color surfaceLight = Color(0xFFF2F2F7);
   static const Color surfaceDark = Color(0xFF000000);

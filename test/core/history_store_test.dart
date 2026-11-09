@@ -32,11 +32,10 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     temp = Directory.systemTemp.createTempSync('pf_history');
+    final fixedClock = DateTime(2026, 9, 24, 15);
     container = ProviderContainer(
       overrides: [
-        historyProvider.overrideWithValue(
-          HistoryStore(clock: () => DateTime(2026, 9, 24, 12)),
-        ),
+        historyProvider.overrideWithValue(HistoryStore(clock: () => fixedClock)),
       ],
     );
   });

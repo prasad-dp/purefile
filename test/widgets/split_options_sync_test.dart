@@ -28,13 +28,21 @@ void main() {
       ),
     );
 
-    // Switch to Ranges mode (empty input → invalid → error shows).
+    // Switch to Ranges mode (empty input initially → no error, helper format text visible).
     await tester.tap(find.text('Ranges'));
     await tester.pumpAndSettle();
     expect(container.read(splitOptionsProvider).valid, isFalse);
-    expect(find.text('Enter at least one valid range'), findsOneWidget);
+    expect(find.text('Enter at least one valid range'), findsNothing);
+    expect(find.text('e.g. 1-3,5,8-10'), findsOneWidget);
 
-    // Type a range → the error must disappear LIVE (bug A) — no navigation.
+    // Type invalid range → error shows LIVE.
+    await tester.enterText(find.byType(TextField), 'abc');
+    await tester.pumpAndSettle();
+    expect(container.read(splitOptionsProvider).valid, isFalse);
+    expect(find.text('Enter at least one valid range'), findsOneWidget);
+    expect(find.text('Fix the split options above to enable Start.'), findsOneWidget);
+
+    // Type a valid range → the error must disappear LIVE (bug A) — no navigation.
     await tester.enterText(find.byType(TextField), '1-3,5');
     await tester.pumpAndSettle();
 

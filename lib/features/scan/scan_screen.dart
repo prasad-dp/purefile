@@ -173,7 +173,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('ID Card (2-sided) stitched onto single page ✓'),
+                content: Text('ID Card (2-sided) stitched onto single page'),
                 duration: Duration(seconds: 2),
                 behavior: SnackBarBehavior.floating,
               ),

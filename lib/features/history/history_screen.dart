@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -12,6 +13,7 @@ import '../../core/history/history_store.dart';
 import '../../core/theme.dart';
 import '../../core/tools.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../widgets/ad_banner_widget.dart';
 import '../../widgets/ios_group.dart';
 
 enum _HistoryItemAction { saveAs, rename }
@@ -86,6 +88,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     }).toList();
 
     return Scaffold(
+      bottomNavigationBar: const AdBannerWidget(),
       appBar: AppBar(
         title: Text(loc.historyTitle),
         actions: [
@@ -118,6 +121,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           final n = e.fileName.toLowerCase();
                           return n.endsWith('.jpg') || n.endsWith('.jpeg') || n.endsWith('.png') || n.endsWith('.webp');
                         }).length})'),
+                        if (allEntries.any((e) => e.fileName.toLowerCase().endsWith('.zip') || e.toolId == 'zip'))
+                          ('zip', 'ZIP (${allEntries.where((e) => e.fileName.toLowerCase().endsWith('.zip') || e.toolId == 'zip').length})'),
                       ])
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
@@ -484,6 +489,12 @@ class _EmptyState extends StatelessWidget {
                 height: 1.4,
                 color: scheme.onSurfaceVariant,
               ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton.tonalIcon(
+              onPressed: () => context.go('/'),
+              icon: const Icon(Icons.grid_view_rounded, size: 18),
+              label: const Text('Browse Tools'),
             ),
           ],
         ),

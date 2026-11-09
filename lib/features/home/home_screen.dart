@@ -7,6 +7,8 @@ import '../../core/tools.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/hero_header.dart';
 import '../../widgets/theme_toggle.dart';
+import '../../widgets/ad_banner_widget.dart';
+import '../../widgets/ad_native_card.dart';
 import '../../widgets/tool_card.dart';
 
 /// Home: gradient hero, iOS-style search, category-sectioned tool grid.
@@ -23,10 +25,8 @@ class _HomeScreenState extends State<HomeScreen> {
   late final FocusNode _searchFocusNode;
   PfCategory? _selectedCategory;
   List<String> _pinnedToolIds = const [
-    'pdf-merge',
-    'pdf-compress',
-    'scan',
-    'sign',
+    'pdf_merge',
+    'image_compress',
   ];
 
   @override
@@ -153,6 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _handleBack();
       },
       child: Scaffold(
+        bottomNavigationBar: const AdBannerWidget(),
         body: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: () {
@@ -304,13 +305,29 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
                 child: Row(
                   children: [
-                    const Icon(Icons.star_rounded, size: 20, color: Colors.amber),
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: (Theme.of(context).brightness == Brightness.dark
+                                ? PfColors.primaryDark
+                                : PfColors.primaryLight)
+                            .withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Icon(
+                        Icons.bolt_rounded,
+                        size: 15,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? PfColors.primaryDark
+                            : PfColors.primaryLight,
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     Text(
                       'Quick Access',
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.1,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
                           ),
                     ),
                     const Spacer(),
@@ -393,6 +410,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 },
               ),
             ),
+            if (category == PfCategory.pdf && _selectedCategory == null)
+              const SliverToBoxAdapter(child: AdNativeCard()),
           ],
           const SliverToBoxAdapter(child: SizedBox(height: 40)),
         ],

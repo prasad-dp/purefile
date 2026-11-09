@@ -10,6 +10,9 @@ import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/errors.dart';
+import '../../core/ads/ad_service.dart';
+import '../../core/monetization/monetization_providers.dart';
+import '../../widgets/ad_banner_widget.dart';
 import '../../core/file_io.dart';
 import '../../core/formats.dart';
 import '../../core/jobs/copy_through_service.dart';
@@ -102,7 +105,16 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
       if (next.isNotEmpty) _intakeShared();
     });
 
+    // Job completion ad trigger (interstitial, frequency-capped, zero-pro).
+    ref.listen<JobFlowState>(jobFlowProvider, (prev, next) {
+      if (next is JobDone && prev is JobRunning) {
+        final isPro = ref.read(isProProvider);
+        AdService.instance.showJobCompletionInterstitial(isPro: isPro);
+      }
+    });
+
     return Scaffold(
+      bottomNavigationBar: state is JobRunning ? null : const AdBannerWidget(),
       appBar: AppBar(
         title: Text(tool.title),
         actions: [
@@ -733,6 +745,19 @@ class SplitOptions extends ConsumerWidget {
     final options = ref.watch(splitOptionsProvider);
     final scheme = Theme.of(context).colorScheme;
 
+    final intervalHasError =
+        options.intervalController.text.trim().isNotEmpty && !options.intervalValid;
+    final rangesHasError =
+        options.rangesController.text.trim().isNotEmpty && !options.rangesValid;
+    final selectionHasError =
+        options.selectionController.text.trim().isNotEmpty && !options.selectionValid;
+
+    final hasError = switch (options.mode) {
+      SplitMode.everyN => intervalHasError,
+      SplitMode.ranges => rangesHasError,
+      SplitMode.extract => selectionHasError,
+    };
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -764,7 +789,7 @@ class SplitOptions extends ConsumerWidget {
                       .state = options.publish(options.mode),
                   decoration: InputDecoration(
                     labelText: loc.splitIntervalLabel,
-                    errorText: options.intervalValid ? null : loc.splitIntervalError,
+                    errorText: intervalHasError ? loc.splitIntervalError : null,
                   ),
                 ),
               SplitMode.ranges => TextField(
@@ -775,7 +800,8 @@ class SplitOptions extends ConsumerWidget {
                   decoration: InputDecoration(
                     labelText: loc.splitRangesLabel,
                     helperText: loc.splitRangesHint,
-                    errorText: options.rangesValid ? null : loc.splitRangesError,
+                    hintText: '1-3, 5, 8-10',
+                    errorText: rangesHasError ? loc.splitRangesError : null,
                   ),
                 ),
               SplitMode.extract => TextField(
@@ -786,11 +812,12 @@ class SplitOptions extends ConsumerWidget {
                   decoration: InputDecoration(
                     labelText: loc.splitSelectionLabel,
                     helperText: loc.splitSelectionHint,
-                    errorText: options.selectionValid ? null : loc.splitSelectionError,
+                    hintText: '2, 5, 9',
+                    errorText: selectionHasError ? loc.splitSelectionError : null,
                   ),
                 ),
             },
-            if (!options.valid) ...[
+            if (hasError) ...[
               const SizedBox(height: 8),
               Text(
                 loc.splitFixInputHint,
@@ -957,7 +984,7 @@ class _PickStage extends StatelessWidget {
                               ),
                             ),
                             child: Icon(
-                              Icons.cloud_upload_outlined,
+                              Icons.file_upload_outlined,
                               size: 38,
                               color: tool.category.color,
                             ),
@@ -1031,24 +1058,6 @@ class _PickStage extends StatelessWidget {
             },
             icon: const Icon(Icons.file_open_rounded),
             label: Text(loc.pickFiles),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.shield_outlined, size: 14, color: PfColors.success),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  loc.pipelinePreviewNote,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: scheme.onSurfaceVariant, fontSize: 11.5),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -1512,7 +1521,7 @@ class _DoneStageState extends State<_DoneStage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.trending_down_rounded,
+                      const Icon(Icons.arrow_downward_rounded,
                           size: 16, color: PfColors.success),
                       const SizedBox(width: 6),
                       Text(
@@ -1554,16 +1563,48 @@ class _DoneStageState extends State<_DoneStage> {
             ),
         ],
         const SizedBox(height: 16),
-        for (final output in _items)
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.insert_drive_file_rounded),
-              title: Text(output.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(formatMb(output.sizeBytes)),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
+        for (final output in _items) ...[
+          Builder(builder: (context) {
+            final lower = output.name.toLowerCase();
+            final Color typeColor = lower.endsWith('.pdf')
+                ? PfColors.categoryPdf
+                : (lower.endsWith('.jpg') ||
+                        lower.endsWith('.jpeg') ||
+                        lower.endsWith('.png') ||
+                        lower.endsWith('.webp'))
+                    ? PfColors.categoryImage
+                    : lower.endsWith('.zip')
+                        ? PfColors.categoryZip
+                        : PfColors.primaryLight;
+            final IconData typeIcon = lower.endsWith('.pdf')
+                ? Icons.picture_as_pdf_rounded
+                : (lower.endsWith('.jpg') ||
+                        lower.endsWith('.jpeg') ||
+                        lower.endsWith('.png') ||
+                        lower.endsWith('.webp'))
+                    ? Icons.image_rounded
+                    : lower.endsWith('.zip')
+                        ? Icons.folder_zip_rounded
+                        : Icons.insert_drive_file_rounded;
+
+            return Card(
+              child: ListTile(
+                leading: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: typeColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(typeIcon, color: typeColor, size: 20),
+                ),
+                title: Text(output.name,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(formatMb(output.sizeBytes)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
                     tooltip: loc.share,
                     icon: const Icon(Icons.share_rounded),
                     onPressed: () {
@@ -1614,9 +1655,11 @@ class _DoneStageState extends State<_DoneStage> {
                 ],
               ),
             ),
-          ),
+          );
+        }),
       ],
-    );
+    ],
+  );
   }
 }
 
