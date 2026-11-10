@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 /// to false and enter your live AdMob ad unit IDs below.
 abstract final class PfAdIds {
   /// Toggle this to false once production AdMob IDs are available.
-  static const bool useTestAds = true;
+  static const bool useTestAds = false;
 
   // ===========================================================================
   // GOOGLE ADMOB OFFICIAL TEST AD UNIT IDS
@@ -25,13 +25,13 @@ abstract final class PfAdIds {
   static const String _testIosAppOpen = 'ca-app-pub-3940256099942544/5575463023';
 
   // ===========================================================================
-  // PRODUCTION ADMOB AD UNIT IDS (Replace these when creating in AdMob console)
+  // PRODUCTION ADMOB AD UNIT IDS: PureFile
   // ===========================================================================
-  static const String _prodAndroidBanner = 'ca-app-pub-XXXXXXXXXXXXXXXX/XXXXXXXXXX';
-  static const String _prodAndroidInterstitial = 'ca-app-pub-XXXXXXXXXXXXXXXX/XXXXXXXXXX';
-  static const String _prodAndroidRewarded = 'ca-app-pub-XXXXXXXXXXXXXXXX/XXXXXXXXXX';
-  static const String _prodAndroidNative = 'ca-app-pub-XXXXXXXXXXXXXXXX/XXXXXXXXXX';
-  static const String _prodAndroidAppOpen = 'ca-app-pub-XXXXXXXXXXXXXXXX/XXXXXXXXXX';
+  static const String _prodAndroidBanner = 'ca-app-pub-4572028109031472/6052195920';
+  static const String _prodAndroidInterstitial = 'ca-app-pub-4572028109031472/2486366336';
+  static const String _prodAndroidRewarded = 'ca-app-pub-4572028109031472/1322613421';
+  static const String _prodAndroidNative = 'ca-app-pub-4572028109031472/2112950912';
+  static const String _prodAndroidAppOpen = 'ca-app-pub-4572028109031472/5741029720';
 
   static const String _prodIosBanner = 'ca-app-pub-XXXXXXXXXXXXXXXX/XXXXXXXXXX';
   static const String _prodIosInterstitial = 'ca-app-pub-XXXXXXXXXXXXXXXX/XXXXXXXXXX';
@@ -41,7 +41,7 @@ abstract final class PfAdIds {
 
   /// Banner Ad Unit ID based on platform and environment.
   static String get banner {
-    if (useTestAds || kDebugMode) {
+    if (useTestAds) {
       return defaultTargetPlatform == TargetPlatform.iOS
           ? _testIosBanner
           : _testAndroidBanner;
@@ -53,7 +53,7 @@ abstract final class PfAdIds {
 
   /// Interstitial Ad Unit ID based on platform and environment.
   static String get interstitial {
-    if (useTestAds || kDebugMode) {
+    if (useTestAds) {
       return defaultTargetPlatform == TargetPlatform.iOS
           ? _testIosInterstitial
           : _testAndroidInterstitial;
@@ -65,7 +65,7 @@ abstract final class PfAdIds {
 
   /// Rewarded Ad Unit ID based on platform and environment.
   static String get rewarded {
-    if (useTestAds || kDebugMode) {
+    if (useTestAds) {
       return defaultTargetPlatform == TargetPlatform.iOS
           ? _testIosRewarded
           : _testAndroidRewarded;
@@ -77,7 +77,7 @@ abstract final class PfAdIds {
 
   /// Native Ad Unit ID based on platform and environment.
   static String get native {
-    if (useTestAds || kDebugMode) {
+    if (useTestAds) {
       return defaultTargetPlatform == TargetPlatform.iOS
           ? _testIosNative
           : _testAndroidNative;
@@ -89,7 +89,7 @@ abstract final class PfAdIds {
 
   /// App Open Ad Unit ID based on platform and environment.
   static String get appOpen {
-    if (useTestAds || kDebugMode) {
+    if (useTestAds) {
       return defaultTargetPlatform == TargetPlatform.iOS
           ? _testIosAppOpen
           : _testAndroidAppOpen;

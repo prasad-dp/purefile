@@ -17,6 +17,10 @@ class AdService {
   DateTime _lastInterstitialTime = DateTime.now();
   int _completedJobsCount = 0;
 
+  AppOpenAd? _appOpenAd;
+  bool _isAppOpenLoading = false;
+  DateTime? _appOpenLoadTime;
+
   /// Frequency capping: minimum time between interstitial presentations.
   static const Duration minInterstitialInterval = Duration(minutes: 3);
 
@@ -177,8 +181,80 @@ class AdService {
     );
   }
 
+  /// Preloads an App Open ad in the background.
+  void preloadAppOpenAd() {
+    if (!isSupportedPlatform || _isAppOpenLoading || _appOpenAd != null) {
+      return;
+    }
+    _isAppOpenLoading = true;
+
+    AppOpenAd.load(
+      adUnitId: PfAdIds.appOpen,
+      request: const AdRequest(),
+      adLoadCallback: AppOpenAdLoadCallback(
+        onAdLoaded: (ad) {
+          _appOpenAd = ad;
+          _isAppOpenLoading = false;
+          _appOpenLoadTime = DateTime.now();
+        },
+        onAdFailedToLoad: (err) {
+          debugPrint('[AdService] AppOpen failed to load: ${err.message}');
+          _appOpenAd = null;
+          _isAppOpenLoading = false;
+        },
+      ),
+    );
+  }
+
+  /// Shows the App Open ad if available, respecting AdMob's 4-hour validity window.
+  void showAppOpenAdIfAvailable({
+    required bool isPro,
+    VoidCallback? onDismissed,
+  }) {
+    if (isPro || !isSupportedPlatform) {
+      onDismissed?.call();
+      return;
+    }
+
+    if (_appOpenAd == null) {
+      preloadAppOpenAd();
+      onDismissed?.call();
+      return;
+    }
+
+    if (_appOpenLoadTime != null &&
+        DateTime.now().difference(_appOpenLoadTime!) >= const Duration(hours: 4)) {
+      _appOpenAd?.dispose();
+      _appOpenAd = null;
+      preloadAppOpenAd();
+      onDismissed?.call();
+      return;
+    }
+
+    final ad = _appOpenAd!;
+    _appOpenAd = null;
+
+    ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: (adInstance) {
+        adInstance.dispose();
+        preloadAppOpenAd();
+        onDismissed?.call();
+      },
+      onAdFailedToShowFullScreenContent: (adInstance, error) {
+        adInstance.dispose();
+        preloadAppOpenAd();
+        onDismissed?.call();
+      },
+    );
+
+    ad.setImmersiveMode(false);
+    ad.show();
+  }
+
   void dispose() {
     _interstitialAd?.dispose();
     _interstitialAd = null;
+    _appOpenAd?.dispose();
+    _appOpenAd = null;
   }
 }
