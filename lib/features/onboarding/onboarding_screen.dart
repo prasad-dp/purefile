@@ -16,10 +16,15 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final _controller = PageController();
   int _page = 0;
+  bool _isCompleting = false;
 
   Future<void> _finish() async {
+    if (_isCompleting) return;
+    setState(() => _isCompleting = true);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('pf_onboarding_done', true);
+    // Micro delay to allow touch-up event to cleanly register before route transition
+    await Future<void>.delayed(const Duration(milliseconds: 150));
     if (mounted) context.go('/');
   }
 
@@ -59,7 +64,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Align(
               alignment: Alignment.topRight,
               child: TextButton(
-                onPressed: _finish,
+                onPressed: _isCompleting ? null : _finish,
                 child: Text(loc.skip),
               ),
             ),
@@ -154,17 +159,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton(
-                  onPressed: () {
-                    PfHaptics.tap();
-                    if (_page == pages.length - 1) {
-                      _finish();
-                    } else {
-                      _controller.nextPage(
-                        duration: const Duration(milliseconds: 250),
-                        curve: Curves.easeOutCubic,
-                      );
-                    }
-                  },
+                  onPressed: _isCompleting
+                      ? null
+                      : () {
+                          PfHaptics.tap();
+                          if (_page == pages.length - 1) {
+                            _finish();
+                          } else {
+                            _controller.nextPage(
+                              duration: const Duration(milliseconds: 250),
+                              curve: Curves.easeOutCubic,
+                            );
+                          }
+                        },
                   child: Text(_page == pages.length - 1 ? loc.getStarted : loc.next),
                 ),
               ),

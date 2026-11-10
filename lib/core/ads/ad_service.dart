@@ -14,7 +14,7 @@ class AdService {
   bool _initialized = false;
   InterstitialAd? _interstitialAd;
   bool _isInterstitialLoading = false;
-  DateTime? _lastInterstitialTime;
+  DateTime _lastInterstitialTime = DateTime.now();
   int _completedJobsCount = 0;
 
   /// Frequency capping: minimum time between interstitial presentations.
@@ -86,9 +86,15 @@ class AdService {
 
     _completedJobsCount++;
 
+    // Guard: Require at least 2 completed jobs across the session
+    if (_completedJobsCount < jobsInterval) {
+      onDismissed?.call();
+      return;
+    }
+
     final now = DateTime.now();
-    final timePassed = _lastInterstitialTime == null ||
-        now.difference(_lastInterstitialTime!) >= minInterstitialInterval;
+    final timePassed =
+        now.difference(_lastInterstitialTime) >= minInterstitialInterval;
     final jobThresholdReached = _completedJobsCount % jobsInterval == 0;
 
     if (timePassed && jobThresholdReached && _interstitialAd != null) {
@@ -109,6 +115,10 @@ class AdService {
         },
       );
 
+      // Explicitly disable immersive mode to guarantee that Android system
+      // navigation controls (Back button / gesture bar) and status bar remain
+      // visible and accessible to the user at all times.
+      ad.setImmersiveMode(false);
       ad.show();
     } else {
       // Ensure we have one ready for the next interval
