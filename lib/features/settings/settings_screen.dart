@@ -8,7 +8,6 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../core/appearance.dart';
 import '../../core/errors.dart' show formatMb;
-import '../../widgets/ad_banner_widget.dart';
 import '../../core/monetization/monetization_providers.dart';
 import '../../core/theme.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -161,7 +160,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isPro = ref.watch(isProProvider);
 
     return Scaffold(
-      bottomNavigationBar: const AdBannerWidget(),
       appBar: AppBar(title: Text(loc.settingsTitle)),
       body: ListView(
         padding: const EdgeInsets.only(top: 8, bottom: 32),
