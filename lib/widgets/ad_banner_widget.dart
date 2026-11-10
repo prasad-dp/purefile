@@ -32,6 +32,7 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
   BannerAd? _bannerAd;
   bool _isLoaded = false;
   bool _hasFailed = false;
+  bool _isInteractive = false;
 
   bool get _isSupportedPlatform =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
@@ -62,6 +63,12 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
               _isLoaded = true;
               _hasFailed = false;
             });
+            // Delay interactivity by 1200ms to eliminate accidental clicks from route transitions
+            Future<void>.delayed(const Duration(milliseconds: 1200), () {
+              if (mounted) {
+                setState(() => _isInteractive = true);
+              }
+            });
           }
         },
         onAdFailedToLoad: (ad, err) {
@@ -72,6 +79,7 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
               _bannerAd = null;
               _isLoaded = false;
               _hasFailed = true;
+              _isInteractive = false;
             });
           }
         },
@@ -107,15 +115,22 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Container(
-      width: double.infinity,
-      color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Center(
-        child: SizedBox(
-          width: _bannerAd!.size.width.toDouble(),
-          height: _bannerAd!.size.height.toDouble(),
-          child: AdWidget(ad: _bannerAd!),
+    return SafeArea(
+      top: false,
+      bottom: true,
+      child: Container(
+        width: double.infinity,
+        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Center(
+          child: SizedBox(
+            width: _bannerAd!.size.width.toDouble(),
+            height: _bannerAd!.size.height.toDouble(),
+            child: IgnorePointer(
+              ignoring: !_isInteractive,
+              child: AdWidget(ad: _bannerAd!),
+            ),
+          ),
         ),
       ),
     );
