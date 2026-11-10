@@ -10,7 +10,6 @@ import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/errors.dart';
-import '../../core/ads/ad_service.dart';
 import '../../core/monetization/monetization_providers.dart';
 import '../../widgets/ad_banner_widget.dart';
 import '../../core/file_io.dart';
@@ -105,16 +104,7 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
       if (next.isNotEmpty) _intakeShared();
     });
 
-    // Job completion ad trigger (interstitial, frequency-capped, zero-pro).
-    ref.listen<JobFlowState>(jobFlowProvider, (prev, next) {
-      if (next is JobDone && prev is JobRunning) {
-        final isPro = ref.read(isProProvider);
-        AdService.instance.showJobCompletionInterstitial(isPro: isPro);
-      }
-    });
-
     return Scaffold(
-      bottomNavigationBar: state is JobRunning ? null : const AdBannerWidget(),
       appBar: AppBar(
         title: Text(tool.title),
         actions: [
@@ -866,7 +856,7 @@ class PdfCompressOptions extends ConsumerWidget {
   }
 }
 
-class _PickStage extends StatelessWidget {
+class _PickStage extends ConsumerWidget {
   const _PickStage({required this.tool, required this.spec, required this.onPick});
 
   final PfTool tool;
@@ -874,10 +864,11 @@ class _PickStage extends StatelessWidget {
   final VoidCallback onPick;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final loc = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isPro = ref.watch(isProProvider);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1050,6 +1041,10 @@ class _PickStage extends StatelessWidget {
               ),
             ),
           ),
+          if (!isPro) ...[
+            const SizedBox(height: 12),
+            const AdBannerWidget(inline: true),
+          ],
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () {

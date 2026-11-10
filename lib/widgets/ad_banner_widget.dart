@@ -20,9 +20,11 @@ class AdBannerWidget extends ConsumerStatefulWidget {
   const AdBannerWidget({
     super.key,
     this.adSize = AdSize.banner,
+    this.inline = false,
   });
 
   final AdSize adSize;
+  final bool inline;
 
   @override
   ConsumerState<AdBannerWidget> createState() => _AdBannerWidgetState();
@@ -111,6 +113,19 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
 
     if (!_isSupportedPlatform || !_isLoaded || _bannerAd == null) {
       return const SizedBox.shrink();
+    }
+
+    if (widget.inline) {
+      return Center(
+        child: SizedBox(
+          width: _bannerAd!.size.width.toDouble(),
+          height: _bannerAd!.size.height.toDouble(),
+          child: IgnorePointer(
+            ignoring: !_isInteractive,
+            child: AdWidget(ad: _bannerAd!),
+          ),
+        ),
+      );
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
