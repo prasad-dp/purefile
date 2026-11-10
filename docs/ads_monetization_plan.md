@@ -255,25 +255,22 @@ To ensure users are never trapped in full-screen ad activities without an exit r
 
 When ready to switch from **Google Test Ads** to **Live Production AdMob Ads**, create the following ad units in the [Google AdMob Console](https://admob.google.com/):
 
-### 7.1. AdMob App IDs (Required at App-Level)
-* **Android App ID:** Format: `ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX`
-  * Added to `android/app/src/main/AndroidManifest.xml` under `<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="..."/>`
-  * Added to `lib/core/ads/ad_ids.dart` in `_prodAndroidAppId`.
-* **iOS App ID:** Format: `ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX`
-  * Added to `ios/Runner/Info.plist` under `<key>GADApplicationIdentifier</key><string>...</string>`
-  * Added to `lib/core/ads/ad_ids.dart` in `_prodIosAppId`.
+### 7.1. AdMob App IDs (Integrated)
+* **Android App ID:** `ca-app-pub-4572028109031472~9839397690`
+  * Configured in `android/app/src/main/AndroidManifest.xml` under `<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-4572028109031472~9839397690"/>`
+* **iOS App ID:** Format: `ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX` *(configured when launching iOS)*
 
 ---
 
-### 7.2. Production Ad Unit Mapping
+### 7.2. Production Ad Unit Mapping (Integrated)
 
-| # | Ad Unit Format | AdMob Format Type | Screen Placement & Trigger | Suggested Ad Unit Name | Dart Mapping in `lib/core/ads/ad_ids.dart` |
-| :-: | :--- | :--- | :--- | :--- | :--- |
-| **1** | **Anchored Adaptive Banner** | **Banner** (Standard / Adaptive) | Pinned bottom navigation on Home, History, and Settings (1-in-3 cap) | `PureFile_Android_Banner`<br>`PureFile_iOS_Banner` | `_prodAndroidBannerId`<br>`_prodIosBannerId` |
-| **2** | **Dynamic Inline Banner** | **Banner** (320x50 Standard) | Embedded directly above the *"Pick files"* button in Tool Flow (`_PickStage`) | `PureFile_Android_Inline_Banner`<br>`PureFile_iOS_Inline_Banner` | `_prodAndroidBannerId`<br>`_prodIosBannerId` |
-| **3** | **Native In-Feed Ad** | **Native Advanced** | Grid tile card between PDF and Image tool categories on the Home Screen | `PureFile_Android_Native_Home`<br>`PureFile_iOS_Native_Home` | `_prodAndroidNativeId`<br>`_prodIosNativeId` |
-| **4** | **Rewarded Video Ad** | **Rewarded** | Optional opt-in to temporarily unlock Pro limits (e.g., 100 MB large files or 300+ DPI PDF export) | `PureFile_Android_Rewarded_Perk`<br>`PureFile_iOS_Rewarded_Perk` | `_prodAndroidRewardedId`<br>`_prodIosRewardedId` |
-| **5** | **App Open Ad** *(Optional)* | **App Open** | Cold app launch (max once every 4 hours, disabled for Pro) | `PureFile_Android_AppOpen`<br>`PureFile_iOS_AppOpen` | `_prodAndroidAppOpenId`<br>`_prodIosAppOpenId` |
+| # | Ad Unit Format | Ad Unit ID | Suggested Ad Unit Name | Screen Placement & Trigger |
+| :-: | :--- | :--- | :--- | :--- |
+| **1** | **Banner** | `ca-app-pub-4572028109031472/6052195920` | `PureFile_Android_Banner` | **Inline Banner** above *"Pick files"* in `_PickStage` + Pinned bottom on Home, History, and Settings (1-in-3 cap) |
+| **2** | **Native Advanced** | `ca-app-pub-4572028109031472/2112950912` | `PureFile_Android_Native` | Themed grid tile card between PDF and Image tool categories on Home Screen |
+| **3** | **Rewarded** | `ca-app-pub-4572028109031472/1322613421` | `PureFile_Android_Rewarded` | Opt-in unlock for large files (>50MB) or HD export |
+| **4** | **Interstitial** | `ca-app-pub-4572028109031472/2486366336` | `PureFile_Android_Interstitial` | Fallback milestone interstitial *(disabled in tool flow)* |
+| **5** | **App Open** | `ca-app-pub-4572028109031472/5741029720` | `PureFile_Android_AppOpen` | Cold start launch ad *(optional)* |
 
 ---
 
