@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/appearance.dart';
 import '../../core/errors.dart' show formatMb;
 import '../../core/monetization/monetization_providers.dart';
 import '../../core/theme.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../widgets/ad_banner_widget.dart';
 import '../../widgets/ios_group.dart';
 
 /// Settings: iOS inset-grouped rows — appearance with the theme-mode
@@ -27,11 +29,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   int? _outputsBytes;
   int? _outputsCount;
   bool _clearingCache = false;
+  bool _showAd = false;
 
   @override
   void initState() {
     super.initState();
+    _checkSettingsAdFrequency();
     _refreshStorage();
+  }
+
+  Future<void> _checkSettingsAdFrequency() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final count = (prefs.getInt('pf_settings_open_count') ?? 0) + 1;
+      await prefs.setInt('pf_settings_open_count', count);
+      // Display ad banner once every 3 times the user opens settings.
+      if (mounted && count % 3 == 0) {
+        setState(() => _showAd = true);
+      }
+    } catch (_) {}
   }
 
   Future<void> _refreshStorage() async {
@@ -160,6 +176,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isPro = ref.watch(isProProvider);
 
     return Scaffold(
+      bottomNavigationBar: (!isPro && _showAd) ? const AdBannerWidget() : null,
       appBar: AppBar(title: Text(loc.settingsTitle)),
       body: ListView(
         padding: const EdgeInsets.only(top: 8, bottom: 32),
