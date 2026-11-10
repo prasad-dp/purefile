@@ -1,6 +1,6 @@
 # PureFile — Comprehensive App-Wide Ads & Monetization Blueprint
 
-> **Status:** Architecture & Implementation Plan  
+> **Status:** Implemented & Production-Aligned (v1.0.0+)  
 > **App Version:** 1.0.0+  
 > **Target Platforms:** Android & iOS  
 > **Monetization Engine:** Google AdMob / Google Mobile Ads SDK + Google Play Billing (`in_app_purchase`)
@@ -11,31 +11,38 @@
 
 PureFile is built around **privacy, speed, and offline reliability**. Users choose PureFile over online web converters (like iLovePDF or Smallpdf) specifically because **files never leave their device**. 
 
-To preserve user trust while maximizing revenue, our advertising strategy follows three strict golden rules:
+To preserve user trust, maximize retention, and ensure healthy monetization, our advertising strategy follows four strict golden rules:
 
-1. **Utility First, Ads Second:** An ad must **never** interrupt or delay an active file operation (e.g. while selecting files, configuring options, or processing in isolates).
-2. **Strict Privacy Shield:** PureFile's on-device processing guarantee remains absolute. Ad SDK network requests are completely isolated from user documents, file contents, and filenames.
-3. **Instant Zero-Ad Pro Experience:** The instant a user purchases Pro (or restores a purchase), every ad slot in the app collapses to 0 height, all ad instances are disposed, and all background ad preloading is halted immediately via `isProProvider`.
+1. **Utility First, Zero-Interruption Flow:** An ad must **never** interrupt or delay an active file operation or screen transition. All full-screen/interstitial takeovers have been eliminated from tool execution pages and onboarding to eliminate user frustration and avoid landing page lockouts.
+2. **Contextual & Dynamic Inline Placement:** Rather than jarring popups, ads are embedded as compact, bounded inline elements (e.g., positioned neatly directly above action buttons like *"Pick files"*).
+3. **Instant Zero-Ad Pro Experience with Zero Leftover Whitespace:** The instant a user purchases Pro (or restores a purchase), every ad slot in the app collapses to 0 height, margins/spacers vanish completely, and all background ad preloading is halted immediately via `isProProvider`. The UI expands to occupy the full canvas without empty gaps.
+4. **Smart Frequency Capping on Secondary Screens:** Utility screens like Settings limit ad impressions to a strict frequency (e.g., maximum once every 3 visits for free users; zero for Pro users).
 
 ---
 
-## 2. Ad Formats & Revenue Potential
+## 2. Ad Formats & Revenue Strategy
 
 | Ad Format | Expected eCPM | User Impact | Placement Strategy | Primary Goal |
 | :--- | :--- | :--- | :--- | :--- |
-| **Anchored Adaptive Banner** | \$0.50 – \$2.00 | Very Low | Bottom of Home Screen, Tool Upload, and History | Steady, continuous impression baseline |
-| **Native In-Feed Ad** | \$1.50 – \$4.00 | Low | Inside Home Grid (between categories) & Tool Done card | High engagement, blends into PureFile design |
-| **Interstitial (Full-Screen)** | \$5.00 – \$15.00 | Medium | Natural completion points (after job done / saving) | Highest revenue generator per impression |
-| **Rewarded Video** | \$15.00 – \$35.00 | Positive / Opt-in | "Unlock higher file limit / HD DPI for this job" | High eCPM + Drives free users to taste Pro |
-| **App Open Ad** | \$8.00 – \$18.00 | Low to Medium | Cold app start (max once every 4 hours) | Captures active daily sessions |
+| **Dynamic Inline Banner** | \$0.80 – \$2.50 | Very Low / Natural | Embedded directly above the *"Pick files"* button in Tool Flow (`_PickStage`) | Contextual impression while user prepares files; vanishes seamlessly for Pro |
+| **Anchored Adaptive Banner** | \$0.50 – \$2.00 | Very Low | Bottom of Home Screen, History Screen, and frequency-capped Settings Screen | Steady impression baseline without blocking navigation |
+| **Native In-Feed Ad** | \$1.50 – \$4.00 | Low | Home Grid (between PDF and Image categories) | High engagement, blends into PureFile tile design |
+| **Rewarded Video** | \$15.00 – \$35.00 | Positive / Opt-in | "Unlock higher file limit / HD DPI for this job" | High eCPM + Drives free users to sample Pro features |
+| **Interstitial (Reserved)** | \$5.00 – \$15.00 | High | *Disabled in tool flow* to preserve flow; reserved for rare milestone opt-ins | High revenue per impression when used conservatively |
 
 ---
 
 ## 3. Screen-by-Screen Placement Blueprint
 
-### 3.1. Home Screen (`HomeScreen`)
+### 3.1. Onboarding Screen (`OnboardingScreen`)
+* **Policy: 100% Ad-Free.**
+* Tapping **"Get Started"** navigates immediately to the Home Screen with zero ads, zero interstitials, and zero delay. First impressions must convey quality and speed.
 
-The Home Screen is the central hub where users search, pick tools, and view Quick Access.
+---
+
+### 3.2. Home Screen (`HomeScreen`)
+
+The Home Screen is the central hub where users search, select tools, and view Quick Access.
 
 ```
 ┌─────────────────────────────────────────┐
@@ -55,60 +62,112 @@ The Home Screen is the central hub where users search, pick tools, and view Quic
 
 * **Slot H1 — Anchored Bottom Banner:**
   * **Format:** Adaptive Banner (320x50 up to screen width).
-  * **Position:** Fixed at the bottom of the screen, elevated above the system navigation bar.
+  * **Position:** Fixed at the bottom of the screen, elevated above the system navigation bar with proper `SafeArea`.
   * **Behavior:** Collapses completely if offline or when `isPro == true`.
 * **Slot H2 — Native Tool-Styled Ad:**
   * **Format:** Custom Native Ad widget matching PureFile's `ToolCard` styling (16dp rounded corners, subtle border, theme-aware background).
   * **Position:** Displayed between the **PDF** category and **Image** category.
-  * **Benefit:** Doesn't feel like an intrusive banner; looks like an integrated recommendation tile.
 
 ---
 
-### 3.2. Tool Execution Flow (`ToolFlowScreen`)
+### 3.3. Tool Execution Flow (`ToolFlowScreen`)
 
 The tool workflow has 5 distinct stages: `Pick` → `Ready` → `Running` → `Done` → `Failed`.
 
 ```
-┌──────────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│  1. Pick     │ ──> │  2. Ready    │ ──> │  3. Running  │ ──> │  4. Done     │
-│  (Upload)    │     │  (Options)   │     │ (Isolates)   │     │  (Result)    │
-└──────────────┘     └──────────────┘     └──────────────┘     └──────────────┘
-       │                                         │                    │
- [Bottom Banner]                           [ZERO ADS ZONE]     [Interstitial] +
-                                                               [Native Card]
+┌──────────────────┐     ┌──────────────┐     ┌──────────────┐     ┌──────────────┐
+│  1. Pick Stage   │ ──> │  2. Ready    │ ──> │  3. Running  │ ──> │  4. Done     │
+│  (Drop Canvas)   │     │  (Options)   │     │ (Isolates)   │     │  (Result)    │
+│  [INLINE BANNER] │     └──────────────┘     └──────────────┘     └──────────────┘
+│  [Pick FilesBtn] │                                                      │
+└──────────────────┘                                               [NO POPUP ADS]
+         │                                                         [Direct Save]
+  Dynamic Framing:
+  • Free: 320x50 Ad
+  • Pro: 0px / Full Canvas
 ```
 
-#### Stage 1: Upload / Pick Stage (`_PickStage`)
-* **Slot T1 — Bottom Anchored Banner:**
-  * Displayed beneath the *"Pick files"* CTA.
-  * Provides consistent ad exposure while user decides which files to browse.
+#### Stage 1: Upload / Pick Stage (`_PickStage`) — **DYNAMIC INLINE PLACEMENT**
+* **Slot T1 — Inline Banner Above Action Button:**
+  * **Position:** Directly above the primary `FilledButton.icon(label: 'Pick files')`.
+  * **Free User Experience:** Displays a clean, compact 320×50 inline banner framed right above the button, cleanly bounded so it cannot overlap touches or bleed into navigation.
+  * **Pro User Experience:** The banner and its spacing margins completely collapse (`SizedBox.shrink()`). The `Expanded` file drop canvas expands to claim 100% of the vertical height with **zero leftover blank space**.
+  * **Implementation:**
+    ```dart
+    if (!isPro) ...[
+      const SizedBox(height: 12),
+      const AdBannerWidget(inline: true),
+    ],
+    const SizedBox(height: 16),
+    FilledButton.icon(
+      onPressed: () => _pickFiles(context, ref),
+      icon: const Icon(Icons.file_open_rounded),
+      label: Text(loc.pickFiles),
+    ),
+    ```
 
 #### Stage 2: Options / Ready Stage (`_ReadyStage`)
-* **Policy:** Keep options unobstructed.
-* If a banner is shown, it must stay anchored at the bottom without obscuring the *"Start"* action button or range text inputs.
+* **Policy: Zero Clutter.**
+* Keep options, sliders, and parameter fields completely unobstructed. No bottom banner to ensure comfortable keyboard inputs.
 
 #### Stage 3: Running / Isolate Processing Stage (`_RunningStage`)
 * **STRICT RULE — ZERO ADS ZONE:**
   * **No banners, no interstitials, no popups during active processing.**
-  * File processing runs in background Dart isolates (CPU/memory intensive). Showing ads here causes UI stutter, isolate starvation, and makes users worry that their data is being uploaded.
+  * File processing runs in background Dart isolates (CPU/memory intensive). Showing ads here causes UI stutter, isolate starvation, and damages user confidence in privacy.
 
-#### Stage 4: Result / Done Stage (`_DoneStage`) — **HIGHEST MONETIZATION VALUE**
-The job is finished; the user has achieved their goal. This is the **optimal physiological milestone** for ad presentation.
-* **Slot T2 — Job Completion Interstitial:**
-  * **Trigger:** When user taps *"Save to Downloads"*, *"Share"*, or *"Done / Back to Home"*.
-  * **Frequency Capping:** Max **1 interstitial per 3 minutes** OR **every 2 completed jobs** (whichever is less frequent).
-* **Slot T3 — Native Result Banner:**
-  * Placed directly below the *"Job Completed Successfully"* card and above the action buttons.
-  * Displays a clean app install or product ad.
+#### Stage 4: Result / Done Stage (`_DoneStage`)
+* **Policy: Frictionless Completion.**
+* **No Interstitial Ads:** Users can immediately tap *"Save to Downloads"* or *"Share"* without being interrupted by full-screen video/static takeovers.
+* Direct access to result files preserves user goodwill and prevents app store review complaints.
 
 #### Stage 5: Error / Failed Stage (`_FailedStage`)
-* **ZERO ADS ZONE:** If an operation fails, showing an ad infuriates the user. Never show ads on error screens.
+* **ZERO ADS ZONE:** If an operation fails, never show an ad.
 
 ---
 
-### 3.3. Rewarded Video Strategy ("Pro Perks on Demand")
+### 3.4. Settings Screen (`SettingsScreen`)
 
-Rewarded ads create a **win-win exchange** where free users can temporarily unlock high-value capabilities without paying, while generating 10x-20x higher eCPMs.
+* **Top Section:** Prominent **"PureFile Pro — Remove Ads Forever"** gradient card with feature highlights.
+* **Bottom Section (Frequency-Capped Banner):**
+  * **Free Users:** Displays only once every **3 visits** (`openCount % 3 == 0`), persisted across sessions via `SharedPreferences` (`pf_settings_open_count`).
+  * **Pro Users:** 100% Ad-Free (banner parameter set to `null`, 0 height footprint).
+  * **Implementation:**
+    ```dart
+    bottomNavigationBar: (!isPro && _showAd)
+        ? const AdBannerWidget()
+        : null,
+    ```
+
+---
+
+### 3.5. History Screen (`HistoryScreen`)
+
+* **Slot HI1 — Native In-Feed Card:**
+  * Embedded directly in the ListView of processed jobs (between the 3rd and 4th entry).
+* **Slot HI2 — Bottom Banner:**
+  * Standard adaptive anchored banner at the bottom of the list (collapses for Pro).
+
+---
+
+### 3.6. Scanner & Sign Screens (`dev` branch)
+
+* **Camera Viewfinder:** **100% Ad-Free.** Never show overlays on active camera viewfinders.
+* **Signature Canvas:** **100% Ad-Free.** Drawing signatures requires fine touch precision; zero ads are rendered on the signing surface.
+* **Review Screen:** Bottom banner while user reviews pages and selects filters.
+
+---
+
+### 3.7. Vault Screen (`VaultScreen`) — **SPECIAL TRUST EXEMPTION**
+
+* **Policy: 100% Ad-Free Always.**
+* The Private Vault holds encrypted, biometrically-secured personal files. Showing advertising networks inside an encrypted vault destroys the psychological feeling of absolute privacy and bank-grade isolation.
+* Instead of external ads, place a subtle internal **"PureFile Pro Security"** badge.
+
+---
+
+## 4. Rewarded Video Strategy ("Pro Perks on Demand")
+
+Rewarded ads create a **win-win exchange** where free users can temporarily unlock high-value capabilities without paying, while generating 10x-20x higher eCPMs:
 
 ```
 ┌────────────────────────────────────────────────────────┐
@@ -124,7 +183,7 @@ Rewarded ads create a **win-win exchange** where free users can temporarily unlo
 └────────────────────────────────────────────────────────┘
 ```
 
-#### Key Rewarded Ad Opportunities:
+### Key Rewarded Ad Opportunities:
 1. **Large File Unlock:** Free limit is 50 MB. For files between 50 MB – 100 MB, offer: *"Watch a 15s video to process this file free"*.
 2. **Ultra HD DPI in PDF-to-Image:** Free tier allows 1.0x & 2.0x DPI. Offer: *"Watch an ad to unlock 300 / 600 DPI Studio Quality for this export"*.
 3. **Extra Signature Slot:** Free tier allows 1 saved signature. Offer: *"Watch an ad to save an additional signature"*.
@@ -132,205 +191,81 @@ Rewarded ads create a **win-win exchange** where free users can temporarily unlo
 
 ---
 
-### 3.4. History Screen (`HistoryScreen`)
+## 5. Technical Architecture & Implementation Summary
 
-* **Slot HI1 — Native In-Feed Card:**
-  * Embedded directly in the ListView of processed jobs (e.g. between the 3rd and 4th entry).
-  * Styled with identical margins, border radius, and typography as history cards.
-* **Slot HI2 — Bottom Banner:**
-  * Standard adaptive anchored banner at the bottom of the list.
-
----
-
-### 3.5. Scanner Screen (`ScanScreen`)
-
-* **Camera Viewfinder:** **100% Ad-Free.** Never show overlays on active camera viewfinders.
-* **Post-Capture Review Screen:** Bottom banner while user reviews pages and selects filters.
-* **Post-Export:** Standard frequency-capped interstitial after multi-page PDF generation.
-
----
-
-### 3.6. Vault Screen (`VaultScreen`) — **SPECIAL TRUST EXEMPTION**
-
-* **Recommendation: Keep Vault 100% Ad-Free.**
-* The Private Vault holds encrypted, biometrically-secured personal files. Showing advertising networks inside an encrypted vault destroys the psychological feeling of absolute privacy and bank-grade isolation.
-* Instead of external ads, place a subtle internal **"PureFile Pro Security"** badge.
-
----
-
-### 3.7. Settings Screen (`SettingsScreen`)
-
-* **Top Section:** Prominent **"PureFile Pro — Remove Ads Forever"** gradient card.
-* **Bottom Section:** Small anchored banner below about/licenses.
-
----
-
-## 4. Technical Architecture & Implementation Plan
-
-### 4.1. Dependencies
-Add the official Google Mobile Ads plugin to `pubspec.yaml`:
-```yaml
-dependencies:
-  google_mobile_ads: ^5.2.0
-```
-
-### 4.2. Android & iOS Platform Setup
-
-#### Android (`android/app/src/main/AndroidManifest.xml`):
-```xml
-<manifest ...>
-    <application ...>
-        <!-- Sample AdMob App ID for testing — Replace with production ID -->
-        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713"/>
-    </application>
-</manifest>
-```
-
-#### iOS (`ios/Runner/Info.plist`):
-```xml
-<key>GADApplicationIdentifier</key>
-<string>ca-app-pub-3940256099942544~1458002511</string>
-<key>SKAdNetworkItems</key>
-<array>
-  <dict>
-    <key>SKAdNetworkIdentifier</key>
-    <string>cstr6suwn9.skadnetwork</string>
-  </dict>
-</array>
-```
-
----
-
-### 4.3. Ads Core Architecture (`lib/core/ads/`)
+### 5.1. Directory Structure (`lib/core/ads/` & `lib/widgets/`)
 
 ```
-lib/core/ads/
-├── ad_ids.dart             # Centralized unit IDs (Test vs Production switch)
-├── ad_manager.dart         # Lifecycle, preloading, and frequency cap manager
-├── ad_providers.dart       # Riverpod providers tied to isProProvider
+lib/
+├── core/
+│   └── ads/
+│       ├── ad_ids.dart            # Centralized unit IDs (Test vs Production toggle)
+│       └── ad_service.dart        # Lifecycle, preloading, and safe initialization
 └── widgets/
-    ├── pf_banner_ad.dart   # Auto-sizing adaptive banner with Pro collapse
-    └── pf_native_ad.dart   # PureFile themed native container
+    ├── ad_banner_widget.dart      # Adaptive & Inline banner with Pro auto-collapse
+    └── ad_native_card.dart        # PureFile-themed native card tile
 ```
 
-#### 1. Pro-Aware Reactive Banner Widget (`PfBannerAd`):
+### 5.2. Inline vs Anchored Banner Mode (`AdBannerWidget`)
+
+The `AdBannerWidget` supports dual presentation modes to satisfy both pinned and inline requirements:
+
 ```dart
-class PfBannerAd extends ConsumerStatefulWidget {
-  const PfBannerAd({super.key});
+class AdBannerWidget extends ConsumerStatefulWidget {
+  const AdBannerWidget({
+    super.key,
+    this.inline = false,
+  });
 
-  @override
-  ConsumerState<PfBannerAd> createState() => _PfBannerAdState();
-}
-
-class _PfBannerAdState extends ConsumerState<PfBannerAd> {
-  BannerAd? _bannerAd;
-  bool _isLoaded = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final isPro = ref.watch(isProProvider);
-    if (isPro) {
-      _bannerAd?.dispose();
-      _bannerAd = null;
-      return;
-    }
-    _loadAd();
-  }
-
-  void _loadAd() {
-    // Loads Adaptive Banner...
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isPro = ref.watch(isProProvider);
-    if (isPro || !_isLoaded || _bannerAd == null) {
-      return const SizedBox.shrink(); // Collapses cleanly with zero footprint
-    }
-    return SizedBox(
-      height: _bannerAd!.size.height.toDouble(),
-      width: _bannerAd!.size.width.toDouble(),
-      child: AdWidget(ad: _bannerAd!),
-    );
-  }
+  /// When true, renders a compact, centered inline banner without
+  /// scaffold background and without bottom SafeArea.
+  final bool inline;
+  ...
 }
 ```
 
-#### 2. Frequency-Capped Interstitial Logic:
-```dart
-abstract final class PfAdRules {
-  static const Duration minInterstitialInterval = Duration(minutes: 3);
-  static const int jobsBetweenInterstitials = 2;
+* **When `inline == true`:** Renders a bounded, centered `SizedBox` (320×50 standard banner). Perfect for placement above buttons in `_PickStage`.
+* **When `inline == false`:** Renders a full-width adaptive anchored banner with bottom `SafeArea`. Ideal for `HomeScreen` and `HistoryScreen`.
+* **When `isPro == true` or offline:** Returns `const SizedBox.shrink()` with 0 height and 0 width, ensuring zero leftover space.
 
-  static bool shouldShowInterstitial({
-    required bool isPro,
-    required DateTime? lastShownTime,
-    required int completedJobsCount,
-  }) {
-    if (isPro) return false;
-    if (completedJobsCount % jobsBetweenInterstitials != 0) return false;
-    if (lastShownTime != null &&
-        DateTime.now().difference(lastShownTime) < minInterstitialInterval) {
-      return false;
-    }
-    return true;
-  }
-}
-```
+### 5.3. Immersive Mode & System Back Button Guardrail
+
+To ensure users are never trapped in full-screen ad activities without an exit route:
+* `ad.setImmersiveMode(false)` is explicitly configured in `AdService`.
+* This guarantees the Android system navigation bar (hardware/gesture back buttons) and status bar remain visible and responsive at all times.
 
 ---
 
-## 5. Frequency Capping & UX Guardrails Summary
+## 6. UX Guardrails & Compliance Checklist
 
-1. **Max Interstitials:** Never exceed **1 interstitial per 3 minutes**.
-2. **Never on Back Pressed:** Interstitials should trigger when clicking a primary completion action ("Done", "Share"), never when a user is merely pressing Back to cancel.
-3. **No Hidden Costs:** If a rewarded ad fails to load (e.g. offline), gracefully grant the user the single-use perk anyway so they aren't blocked from completing their work.
-4. **Volume Control:** Ad audio must respect the device's silent/vibrate switch by default.
-5. **No Flashy Annoyances:** Avoid vibrating banner ads or deceptive "Download" buttons that trick users into clicking.
-
----
-
-## 6. Implementation Rollout Phases
-
-* **Phase 1 (Immediate Baseline):**
-  * Integrate `google_mobile_ads` SDK.
-  * Implement `PfBannerAd` anchored at the bottom of `HomeScreen` and `_PickStage`.
-  * Ensure full collapse when `isPro == true`.
-* **Phase 2 (Milestone Monetization):**
-  * Implement frequency-capped Interstitial Ad on `_DoneStage` (after successful PDF/Image job).
-* **Phase 3 (Native & Rewarded):**
-  * Add in-feed Native Ad between tool categories on `HomeScreen`.
-  * Implement Rewarded Video for unlocking 100 MB large files and High-DPI exports.
-* **Phase 4 (Refinement):**
-  * Add App Open Ads for cold sessions (4h cooldown).
-  * Run A/B test on frequency caps (2 mins vs 4 mins) to optimize retention vs eCPM.
+1. **Zero Leftover Space for Pro:** Whenever an ad widget is hidden for Pro users, all accompanying `SizedBox` margins and divider padding must also be conditionally removed.
+2. **Never on Back Pressed:** Never trigger full-screen ads when a user presses the back button to cancel or navigate back.
+3. **Graceful Fallback:** If a rewarded ad fails to load (e.g., offline or network timeout), gracefully grant the user the single-use perk so they are never blocked from completing their file job.
+4. **Volume Respect:** Ad audio must respect the device's silent/vibrate switch by default.
+5. **No Deceptive Buttons:** Avoid vibrating banner ads or fake "Download" creatives that trick users into clicking.
 
 ---
 
-## 7. Required AdMob Ad Units Checklist (For Future Production Setup)
+## 7. Production AdMob Ad Units Checklist
 
 When ready to switch from **Google Test Ads** to **Live Production AdMob Ads**, create the following ad units in the [Google AdMob Console](https://admob.google.com/):
 
 ### 7.1. AdMob App IDs (Required at App-Level)
-You need to create your app in AdMob for each platform to get the App IDs:
 * **Android App ID:** Format: `ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX`
-  * Add to `android/app/src/main/AndroidManifest.xml` under `<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="..."/>`
-  * Add to `lib/core/ads/ad_ids.dart` in `_prodAndroidAppId`.
+  * Added to `android/app/src/main/AndroidManifest.xml` under `<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="..."/>`
+  * Added to `lib/core/ads/ad_ids.dart` in `_prodAndroidAppId`.
 * **iOS App ID:** Format: `ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX`
-  * Add to `ios/Runner/Info.plist` under `<key>GADApplicationIdentifier</key><string>...</string>`
-  * Add to `lib/core/ads/ad_ids.dart` in `_prodIosAppId`.
+  * Added to `ios/Runner/Info.plist` under `<key>GADApplicationIdentifier</key><string>...</string>`
+  * Added to `lib/core/ads/ad_ids.dart` in `_prodIosAppId`.
 
 ---
 
-### 7.2. Ad Units To Create in AdMob Console
+### 7.2. Production Ad Unit Mapping
 
 | # | Ad Unit Format | AdMob Format Type | Screen Placement & Trigger | Suggested Ad Unit Name | Dart Mapping in `lib/core/ads/ad_ids.dart` |
 | :-: | :--- | :--- | :--- | :--- | :--- |
-| **1** | **Adaptive Banner** | **Banner** (Standard / Adaptive) | Pinned bottom navigation on Home, Tool Flow (Upload & Done), History, and Settings | `PureFile_Android_Banner`<br>`PureFile_iOS_Banner` | `_prodAndroidBannerId`<br>`_prodIosBannerId` |
-| **2** | **Job Completion Interstitial** | **Interstitial** | Triggered on job completion (`JobRunning` → `JobDone`), frequency-capped to max once every 3 min and 2 completed jobs | `PureFile_Android_Interstitial_Done`<br>`PureFile_iOS_Interstitial_Done` | `_prodAndroidInterstitialId`<br>`_prodIosInterstitialId` |
+| **1** | **Anchored Adaptive Banner** | **Banner** (Standard / Adaptive) | Pinned bottom navigation on Home, History, and Settings (1-in-3 cap) | `PureFile_Android_Banner`<br>`PureFile_iOS_Banner` | `_prodAndroidBannerId`<br>`_prodIosBannerId` |
+| **2** | **Dynamic Inline Banner** | **Banner** (320x50 Standard) | Embedded directly above the *"Pick files"* button in Tool Flow (`_PickStage`) | `PureFile_Android_Inline_Banner`<br>`PureFile_iOS_Inline_Banner` | `_prodAndroidBannerId`<br>`_prodIosBannerId` |
 | **3** | **Native In-Feed Ad** | **Native Advanced** | Grid tile card between PDF and Image tool categories on the Home Screen | `PureFile_Android_Native_Home`<br>`PureFile_iOS_Native_Home` | `_prodAndroidNativeId`<br>`_prodIosNativeId` |
 | **4** | **Rewarded Video Ad** | **Rewarded** | Optional opt-in to temporarily unlock Pro limits (e.g., 100 MB large files or 300+ DPI PDF export) | `PureFile_Android_Rewarded_Perk`<br>`PureFile_iOS_Rewarded_Perk` | `_prodAndroidRewardedId`<br>`_prodIosRewardedId` |
 | **5** | **App Open Ad** *(Optional)* | **App Open** | Cold app launch (max once every 4 hours, disabled for Pro) | `PureFile_Android_AppOpen`<br>`PureFile_iOS_AppOpen` | `_prodAndroidAppOpenId`<br>`_prodIosAppOpenId` |
@@ -341,21 +276,12 @@ You need to create your app in AdMob for each platform to get the App IDs:
 
 All ad IDs are centralized in a single configuration file: [`lib/core/ads/ad_ids.dart`](file:///d:/buff_app/purefile/lib/core/ads/ad_ids.dart).
 
-To transition:
+To transition to production:
 1. Open `lib/core/ads/ad_ids.dart`.
 2. Set `useTestAds = false`:
    ```dart
    static const bool useTestAds = false;
    ```
-3. Paste the generated AdMob Unit IDs into the respective `_prod...` constants:
-   ```dart
-   static const String _prodAndroidBannerId = 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY';
-   static const String _prodAndroidInterstitialId = 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY';
-   static const String _prodAndroidNativeId = 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY';
-   static const String _prodAndroidRewardedId = 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY';
-   static const String _prodAndroidAppOpenId = 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY';
-   ```
+3. Paste the generated AdMob Unit IDs into the respective `_prod...` constants.
 4. Replace the test Application ID in `android/app/src/main/AndroidManifest.xml` with your real AdMob Android App ID (`ca-app-pub-XXXXXXXXXXXXXXXX~XXXXXXXXXX`).
 5. For iOS, replace the sample ID in `ios/Runner/Info.plist` with your real AdMob iOS App ID.
-
-
