@@ -14,7 +14,7 @@ PureFile is built around **privacy, speed, and offline reliability**. Users choo
 To preserve user trust, maximize retention, and ensure healthy monetization, our advertising strategy follows four strict golden rules:
 
 1. **Utility First, Zero-Interruption Flow:** An ad must **never** interrupt or delay an active file operation or screen transition. All full-screen/interstitial takeovers have been eliminated from tool execution pages and onboarding to eliminate user frustration and avoid landing page lockouts.
-2. **Contextual & Dynamic Inline Placement:** Rather than jarring popups, ads are embedded as compact, bounded inline elements (e.g., positioned neatly directly above action buttons like *"Pick files"*).
+2. **Permanent Bounded Inline Placement for Non-Pro Users:** Rather than intrusive popups or screen-blocking overlays, free/non-Pro tool flows permanently embed a compact, bounded inline banner (320×50) positioned cleanly above primary action buttons (specifically above *"Pick files"* in `_PickStage`). This guarantees 100% viewability, eliminates accidental clicks, and provides reliable recurring revenue.
 3. **Instant Zero-Ad Pro Experience with Zero Leftover Whitespace:** The instant a user purchases Pro (or restores a purchase), every ad slot in the app collapses to 0 height, margins/spacers vanish completely, and all background ad preloading is halted immediately via `isProProvider`. The UI expands to occupy the full canvas without empty gaps.
 4. **Smart Frequency Capping on Secondary Screens:** Utility screens like Settings limit ad impressions to a strict frequency (e.g., maximum once every 3 visits for free users; zero for Pro users).
 
@@ -24,7 +24,7 @@ To preserve user trust, maximize retention, and ensure healthy monetization, our
 
 | Ad Format | Expected eCPM | User Impact | Placement Strategy | Primary Goal |
 | :--- | :--- | :--- | :--- | :--- |
-| **Dynamic Inline Banner** | \$0.80 – \$2.50 | Very Low / Natural | Embedded directly above the *"Pick files"* button in Tool Flow (`_PickStage`) | Contextual impression while user prepares files; vanishes seamlessly for Pro |
+| **Dynamic Inline Banner** | \$0.80 – \$2.50 | Very Low / Natural | **Permanent standard for Non-Pro:** Embedded cleanly above *"Pick files"* in Tool Flow (`_PickStage`) | 100% viewability baseline while user prepares files; vanishes seamlessly for Pro |
 | **Anchored Adaptive Banner** | \$0.50 – \$2.00 | Very Low | Bottom of Home Screen, History Screen, and frequency-capped Settings Screen | Steady impression baseline without blocking navigation |
 | **Native In-Feed Ad** | \$1.50 – \$4.00 | Low | Home Grid (between PDF and Image categories) | High engagement, blends into PureFile tile design |
 | **Rewarded Video** | \$15.00 – \$35.00 | Positive / Opt-in | "Unlock higher file limit / HD DPI for this job" | High eCPM + Drives free users to sample Pro features |
@@ -87,24 +87,29 @@ The tool workflow has 5 distinct stages: `Pick` → `Ready` → `Running` → `D
   • Pro: 0px / Full Canvas
 ```
 
-#### Stage 1: Upload / Pick Stage (`_PickStage`) — **DYNAMIC INLINE PLACEMENT**
-* **Slot T1 — Inline Banner Above Action Button:**
-  * **Position:** Directly above the primary `FilledButton.icon(label: 'Pick files')`.
-  * **Free User Experience:** Displays a clean, compact 320×50 inline banner framed right above the button, cleanly bounded so it cannot overlap touches or bleed into navigation.
-  * **Pro User Experience:** The banner and its spacing margins completely collapse (`SizedBox.shrink()`). The `Expanded` file drop canvas expands to claim 100% of the vertical height with **zero leftover blank space**.
-  * **Implementation:**
-    ```dart
-    if (!isPro) ...[
-      const SizedBox(height: 12),
-      const AdBannerWidget(inline: true),
-    ],
-    const SizedBox(height: 16),
-    FilledButton.icon(
-      onPressed: () => _pickFiles(context, ref),
-      icon: const Icon(Icons.file_open_rounded),
-      label: Text(loc.pickFiles),
-    ),
-    ```
+#### Stage 1: Upload / Pick Stage (`_PickStage`) — **PERMANENT INLINE MONETIZATION FOR NON-PRO**
+* **Permanent Policy for Non-Pro Users:**
+  * Displays a clean, compact 320×50 inline banner framed right above the primary `FilledButton.icon(label: 'Pick files')`.
+  * **Why This is Permanent:**
+    1. **100% Guaranteed Viewability:** Every user must look at the action button to select files, maximizing AdMob impression viewability and eCPM.
+    2. **Zero Misclicks & No Trapped Landing Pages:** A dedicated 16dp buffer prevents accidental taps, ensuring users are never thrown unexpectedly into advertiser web pages without an "X" button.
+    3. **Google Policy Compliant:** Fully complies with Google’s Better Ads Standards by avoiding popups, intrusive overlays, or button overlap.
+* **Pro User Experience (Zero Leftover Whitespace):**
+  * When `isProProvider` evaluates to true, the ad banner widget and all surrounding `SizedBox` spacers are omitted from the widget tree.
+  * The `Expanded` file drop canvas automatically claims 100% of the vertical space with **zero leftover blank space** or visual seams.
+* **Implementation:**
+  ```dart
+  if (!isPro) ...[
+    const SizedBox(height: 12),
+    const AdBannerWidget(inline: true),
+  ],
+  const SizedBox(height: 16),
+  FilledButton.icon(
+    onPressed: () => _pickFiles(context, ref),
+    icon: const Icon(Icons.file_open_rounded),
+    label: Text(loc.pickFiles),
+  ),
+  ```
 
 #### Stage 2: Options / Ready Stage (`_ReadyStage`)
 * **Policy: Zero Clutter.**
