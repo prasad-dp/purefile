@@ -9,11 +9,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/appearance.dart';
 import '../../core/errors.dart' show formatMb;
+import '../../core/jobs/job_controller.dart';
 import '../../core/monetization/monetization_providers.dart';
 import '../../core/theme.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/ad_banner_widget.dart';
 import '../../widgets/ios_group.dart';
+import 'report_problem_sheet.dart';
 
 /// Settings: iOS inset-grouped rows — appearance with the theme-mode
 /// segmented control, storage & cache cleaner, privacy dashboard, and about.
@@ -114,6 +116,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (scanSession.existsSync()) {
         scanSession.deleteSync(recursive: true);
       }
+      ref.read(jobFlowProvider.notifier).reset();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -154,7 +157,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       final docs = await getApplicationDocumentsDirectory();
       final dir = Directory('${docs.path}${Platform.pathSeparator}outputs');
-      if (dir.existsSync()) dir.deleteSync(recursive: true);
+      if (dir.existsSync()) {
+        for (final entity in dir.listSync()) {
+          try {
+            entity.deleteSync(recursive: true);
+          } catch (_) {}
+        }
+      }
+      if (!dir.existsSync()) {
+        dir.createSync(recursive: true);
+      }
+      ref.read(jobFlowProvider.notifier).reset();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -377,8 +390,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   showChevron: true,
                   first: true,
-                  last: true,
                   onTap: () => context.push('/privacy'),
+                ),
+                PfGroupItem(
+                  title: 'Report a Problem',
+                  subtitle: 'Feedback & local diagnostic logs',
+                  leading: const _IconPlate(
+                    icon: Icons.support_agent_rounded,
+                    color: PfColors.categoryPdf,
+                  ),
+                  showChevron: true,
+                  last: true,
+                  onTap: () => ReportProblemSheet.show(context),
                 ),
               ],
             ),

@@ -44,6 +44,15 @@ void main() {
       expect(File(target).readAsBytesSync(), [9, 9, 9]);
       expect(File('$target$kPfTempSuffix').existsSync(), isFalse);
     });
+
+    test('creates parent directory if it was deleted or missing', () async {
+      final subDir = '${temp.path}${Platform.pathSeparator}missing_outputs';
+      final target = '$subDir${Platform.pathSeparator}merged.pdf';
+      expect(Directory(subDir).existsSync(), isFalse);
+      await atomicWriteBytes(target, Uint8List.fromList([1, 2, 3]));
+      expect(File(target).existsSync(), isTrue);
+      expect(File(target).readAsBytesSync(), [1, 2, 3]);
+    });
   });
 
   group('atomicCopyFile', () {

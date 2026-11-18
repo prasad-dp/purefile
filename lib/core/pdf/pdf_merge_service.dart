@@ -177,6 +177,10 @@ void _appendImage(PdfDocument built, MergeItem item) {
 
 Future<void> _atomicWrite(String targetPath, Uint8List bytes) async {
   final temp = File('$targetPath.pf-tmp');
+  final parent = temp.parent;
+  if (!parent.existsSync()) {
+    parent.createSync(recursive: true);
+  }
   try {
     await temp.writeAsBytes(bytes, flush: true);
     await temp.rename(targetPath);

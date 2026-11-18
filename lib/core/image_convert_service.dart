@@ -85,6 +85,7 @@ Future<ImageConvertResult> imageConvertTask(
 }) async {
   final results = <ImageConvertFileResult>[];
   final failed = <String>[];
+  PureError? lastError;
 
   for (var i = 0; i < args.items.length; i++) {
     if (isCancelled?.call() ?? false) throw const JobCancelled();
@@ -95,17 +96,20 @@ Future<ImageConvertResult> imageConvertTask(
       results.add(await _convertOne(args, item));
     } on PureError catch (e) {
       if (e is JobCancelled) rethrow;
+      lastError = e;
       failed.add(item.name);
-    } on Object {
+    } on Object catch (e) {
+      lastError = CorruptedFile(fileName: item.name, detail: e.toString());
       failed.add(item.name);
     }
   }
 
   if (results.isEmpty) {
-    throw CorruptedFile(
-      fileName: args.items.first.name,
-      detail: 'No image could be read',
-    );
+    throw lastError ??
+        CorruptedFile(
+          fileName: args.items.first.name,
+          detail: 'No image could be read',
+        );
   }
 
   String? zipPath;
@@ -129,6 +133,11 @@ Future<ImageConvertFileResult> _convertOne(
   ImageConvertArgs args,
   ImageConvertItem item,
 ) async {
+  final file = File(item.path);
+  if (!file.existsSync()) {
+    throw CorruptedFile(fileName: item.name, detail: 'File not found on device');
+  }
+
   final sourceExt = _extensionOf(item.name);
   final targetExt = switch (args.target) {
     ImageTarget.jpeg => 'jpg',
@@ -143,8 +152,23 @@ Future<ImageConvertFileResult> _convertOne(
     return _copyThrough(args, item, args.target);
   }
 
-  final bytes = File(item.path).readAsBytesSync();
-  final decoded = img.decodeImage(bytes);
+  final bytes = file.readAsBytesSync();
+  var decoded = img.decodeImage(bytes);
+  if (decoded == null) {
+    try {
+      decoded = img.decodeJpg(bytes);
+    } catch (_) {}
+  }
+  if (decoded == null) {
+    try {
+      decoded = img.decodePng(bytes);
+    } catch (_) {}
+  }
+  if (decoded == null) {
+    try {
+      decoded = img.decodeWebP(bytes);
+    } catch (_) {}
+  }
   if (decoded == null) {
     throw CorruptedFile(fileName: item.name, detail: 'Unreadable image data');
   }
@@ -189,7 +213,11 @@ Future<ImageConvertFileResult> _copyThrough(
   ImageConvertItem item,
   ImageTarget? target,
 ) async {
-  final bytes = File(item.path).readAsBytesSync();
+  final file = File(item.path);
+  if (!file.existsSync()) {
+    throw CorruptedFile(fileName: item.name, detail: 'File not found on device');
+  }
+  final bytes = file.readAsBytesSync();
   final stem = _stemOf(item.name);
   final ext = _extensionOf(item.name);
   final outName = '$stem.$ext';

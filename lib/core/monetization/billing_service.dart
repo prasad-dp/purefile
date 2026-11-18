@@ -1,8 +1,9 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'pro_pricing.dart';
 
 /// Product IDs registered in Google Play Console / Apple App Store.
 abstract final class PfProductIds {
@@ -20,6 +21,9 @@ class PfProductItem {
     required this.title,
     required this.description,
     required this.price,
+    this.originalPrice,
+    this.discountBadge,
+    this.periodNote,
     this.rawDetails,
     this.isPopular = false,
   });
@@ -28,6 +32,9 @@ class PfProductItem {
   final String title;
   final String description;
   final String price;
+  final String? originalPrice;
+  final String? discountBadge;
+  final String? periodNote;
   final ProductDetails? rawDetails;
   final bool isPopular;
 }
@@ -49,7 +56,7 @@ class BillingService {
   bool _isPro = false;
   bool get isPro => _isPro;
 
-  List<PfProductItem> _products = [];
+  List<PfProductItem> _products = ProPricing.getFallbackProducts();
   List<PfProductItem> get products => _products;
 
   bool _isAvailable = false;
@@ -87,19 +94,18 @@ class BillingService {
       if (response.productDetails.isNotEmpty) {
         _products = response.productDetails.map((details) {
           final isLifetime = details.id == PfProductIds.lifetime;
+          final config = ProPricing.resolveForProductDetails(
+            details,
+            allDetails: response.productDetails,
+          );
           return PfProductItem(
             id: details.id,
-            title: isLifetime
-                ? 'Lifetime Unlock'
-                : details.id == PfProductIds.annual
-                    ? 'Annual Plan'
-                    : 'Monthly Plan',
-            description: isLifetime
-                ? 'Pay once, own PureFile Pro forever'
-                : details.id == PfProductIds.annual
-                    ? 'Best value: 12 months with 3-day free trial'
-                    : 'Flexible monthly billing, cancel anytime',
+            title: config.title,
+            description: config.description,
             price: details.price,
+            originalPrice: config.originalPrice,
+            discountBadge: config.discountBadge,
+            periodNote: config.periodNote,
             rawDetails: details,
             isPopular: isLifetime,
           );
@@ -119,68 +125,13 @@ class BillingService {
     }
   }
 
-  void _populateFallbackProducts() {
-    final isIndia = isIndiaLocale();
-    if (isIndia) {
-      _products = const [
-        PfProductItem(
-          id: PfProductIds.lifetime,
-          title: 'Lifetime Unlock',
-          description: 'Pay once, own PureFile Pro forever · All features',
-          price: '₹49',
-          isPopular: true,
-        ),
-        PfProductItem(
-          id: PfProductIds.annual,
-          title: 'Annual Plan',
-          description: '₹2.4/month · Billed annually with 3-day trial',
-          price: '₹29/yr',
-          isPopular: false,
-        ),
-        PfProductItem(
-          id: PfProductIds.monthly,
-          title: 'Monthly Plan',
-          description: 'Flexible monthly billing · Cancel anytime',
-          price: '₹9/mo',
-          isPopular: false,
-        ),
-      ];
-    } else {
-      // Global pricing ($2.99 Lifetime, $1.99/yr Annual, $0.49/mo Monthly)
-      _products = const [
-        PfProductItem(
-          id: PfProductIds.lifetime,
-          title: 'Lifetime Unlock',
-          description: 'Pay once, own PureFile Pro forever · All features',
-          price: '\$2.99',
-          isPopular: true,
-        ),
-        PfProductItem(
-          id: PfProductIds.annual,
-          title: 'Annual Plan',
-          description: '\$0.16/month · Billed annually with 3-day trial',
-          price: '\$1.99/yr',
-          isPopular: false,
-        ),
-        PfProductItem(
-          id: PfProductIds.monthly,
-          title: 'Monthly Plan',
-          description: 'Flexible monthly billing · Cancel anytime',
-          price: '\$0.49/mo',
-          isPopular: false,
-        ),
-      ];
-    }
+  void _populateFallbackProducts([String? overrideLocale]) {
+    _products = ProPricing.getFallbackProducts(overrideLocale);
   }
 
   /// Detects whether the current device is in the India region.
   static bool isIndiaLocale([String? overrideLocale]) {
-    try {
-      final loc = (overrideLocale ?? (kIsWeb ? '' : Platform.localeName)).toUpperCase();
-      return loc.endsWith('_IN') || loc.endsWith('-IN') || loc.contains('IN');
-    } catch (_) {
-      return false;
-    }
+    return ProPricing.detectCountryCode(overrideLocale) == 'IN';
   }
 
   /// Initiates purchase flow.

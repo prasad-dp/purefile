@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+import 'ad_connectivity.dart';
 import 'ad_ids.dart';
 
 /// App-wide Ad lifecycle and presentation manager for PureFile.
@@ -14,18 +16,19 @@ class AdService {
   bool _initialized = false;
   InterstitialAd? _interstitialAd;
   bool _isInterstitialLoading = false;
-  DateTime _lastInterstitialTime = DateTime.now();
+  DateTime _lastInterstitialTime = DateTime.fromMillisecondsSinceEpoch(0);
   int _completedJobsCount = 0;
 
   AppOpenAd? _appOpenAd;
   bool _isAppOpenLoading = false;
   DateTime? _appOpenLoadTime;
+  StreamSubscription<void>? _reconnectSub;
 
   /// Frequency capping: minimum time between interstitial presentations.
   static const Duration minInterstitialInterval = Duration(minutes: 3);
 
   /// Frequency capping: minimum completed jobs between interstitials.
-  static const int jobsInterval = 2;
+  int jobsInterval = 2;
 
   bool get isSupportedPlatform =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
@@ -37,9 +40,25 @@ class AdService {
       await MobileAds.instance.initialize();
       _initialized = true;
       preloadInterstitial();
+      preloadAppOpenAd();
+      _initConnectivityListener();
     } catch (e) {
       debugPrint('[AdService] MobileAds initialization failed: $e');
     }
+  }
+
+  void _initConnectivityListener() {
+    _reconnectSub?.cancel();
+    AdConnectivity.instance.initialize();
+    _reconnectSub = AdConnectivity.instance.onReconnected.listen((_) {
+      debugPrint('[AdService] Network reconnected. Auto-preloading missing ads...');
+      if (_interstitialAd == null && !_isInterstitialLoading) {
+        preloadInterstitial();
+      }
+      if (_appOpenAd == null && !_isAppOpenLoading) {
+        preloadAppOpenAd();
+      }
+    });
   }
 
   /// Preloads an Interstitial ad in the background.
@@ -92,6 +111,7 @@ class AdService {
 
     // Guard: Require at least 2 completed jobs across the session
     if (_completedJobsCount < jobsInterval) {
+      debugPrint('[AdService] Job completed ($_completedJobsCount/$jobsInterval). Waiting for threshold.');
       onDismissed?.call();
       return;
     }
@@ -100,6 +120,11 @@ class AdService {
     final timePassed =
         now.difference(_lastInterstitialTime) >= minInterstitialInterval;
     final jobThresholdReached = _completedJobsCount % jobsInterval == 0;
+
+    debugPrint(
+      '[AdService] Job completed ($_completedJobsCount). '
+      'timePassed=$timePassed, jobThresholdReached=$jobThresholdReached, hasAd=${_interstitialAd != null}',
+    );
 
     if (timePassed && jobThresholdReached && _interstitialAd != null) {
       final ad = _interstitialAd!;
@@ -252,6 +277,8 @@ class AdService {
   }
 
   void dispose() {
+    _reconnectSub?.cancel();
+    _reconnectSub = null;
     _interstitialAd?.dispose();
     _interstitialAd = null;
     _appOpenAd?.dispose();

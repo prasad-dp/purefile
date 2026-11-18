@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme.dart';
 import '../../core/tools.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../widgets/ad_banner_widget.dart';
 import '../../widgets/hero_header.dart';
 import '../../widgets/theme_toggle.dart';
 import '../../widgets/tool_card.dart';
@@ -151,6 +152,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _handleBack();
       },
       child: Scaffold(
+        bottomNavigationBar: const AdBannerWidget(),
         body: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: () {

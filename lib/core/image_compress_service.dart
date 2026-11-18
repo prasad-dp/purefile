@@ -97,6 +97,7 @@ Future<ImageCompressResult> imageCompressTask(
 }) async {
   final results = <ImageCompressFileResult>[];
   final failed = <String>[];
+  PureError? lastError;
 
   for (var i = 0; i < args.items.length; i++) {
     if (isCancelled?.call() ?? false) throw const JobCancelled();
@@ -107,17 +108,20 @@ Future<ImageCompressResult> imageCompressTask(
       results.add(await _compressOne(args, item));
     } on PureError catch (e) {
       if (e is JobCancelled) rethrow;
+      lastError = e;
       failed.add(item.name);
-    } on Object {
+    } on Object catch (e) {
+      lastError = CorruptedFile(fileName: item.name, detail: e.toString());
       failed.add(item.name);
     }
   }
 
   if (results.isEmpty) {
-    throw CorruptedFile(
-      fileName: args.items.first.name,
-      detail: 'No image could be read',
-    );
+    throw lastError ??
+        CorruptedFile(
+          fileName: args.items.first.name,
+          detail: 'No image could be read',
+        );
   }
 
   // Multi-output → one zip for sharing; individual files stay on disk too.
@@ -142,9 +146,28 @@ Future<ImageCompressFileResult> _compressOne(
   ImageCompressArgs args,
   ImageCompressItem item,
 ) async {
-  final originalBytes = File(item.path).lengthSync();
-  final bytes = File(item.path).readAsBytesSync();
-  final decoded = img.decodeImage(bytes);
+  final file = File(item.path);
+  if (!file.existsSync()) {
+    throw CorruptedFile(fileName: item.name, detail: 'File not found on device');
+  }
+  final originalBytes = file.lengthSync();
+  final bytes = file.readAsBytesSync();
+  var decoded = img.decodeImage(bytes);
+  if (decoded == null) {
+    try {
+      decoded = img.decodeJpg(bytes);
+    } catch (_) {}
+  }
+  if (decoded == null) {
+    try {
+      decoded = img.decodePng(bytes);
+    } catch (_) {}
+  }
+  if (decoded == null) {
+    try {
+      decoded = img.decodeWebP(bytes);
+    } catch (_) {}
+  }
   if (decoded == null) {
     throw CorruptedFile(fileName: item.name, detail: 'Unreadable image data');
   }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/privacy/usage_store.dart';
 import '../../core/theme.dart';
@@ -106,19 +105,6 @@ class PrivacyDashboardScreen extends ConsumerWidget {
             ),
           ],
 
-
-          PfSectionHeader(loc.crashLogTitle),
-          PfSection(
-            child: PfGroupItem(
-              title: loc.crashLogTitle,
-              subtitle: loc.crashLogSubtitle,
-              leading: const _IconPlate(
-                  icon: Icons.bug_report_rounded, color: PfColors.categoryPdf),
-              showChevron: true,
-              first: true,
-              onTap: () => context.push('/privacy/crash-log'),
-            ),
-          ),
 
           // Reset — quiet destructive row at the bottom.
           PfSection(

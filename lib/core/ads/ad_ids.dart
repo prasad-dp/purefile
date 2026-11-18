@@ -6,8 +6,11 @@ import 'package:flutter/foundation.dart';
 /// ad unit IDs for Android and iOS. When ready for production, set [useTestAds]
 /// to false and enter your live AdMob ad unit IDs below.
 abstract final class PfAdIds {
-  /// Toggle this to false once production AdMob IDs are available.
-  static const bool useTestAds = false;
+  /// Whether to use test ad units. Defaults to [kDebugMode] so official test
+  /// ads are served during development and automated tests without risking
+  /// AdMob account flags or NO_FILL errors, while production ad units are
+  /// automatically used in release builds.
+  static bool useTestAds = kDebugMode;
 
   // ===========================================================================
   // GOOGLE ADMOB OFFICIAL TEST AD UNIT IDS

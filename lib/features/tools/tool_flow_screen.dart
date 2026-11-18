@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/ads/ad_service.dart';
 import '../../core/errors.dart';
 import '../../core/monetization/monetization_providers.dart';
 import '../../widgets/ad_banner_widget.dart';
@@ -104,6 +105,14 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
       if (next.isNotEmpty) _intakeShared();
     });
 
+    // Interstitial ad triggered upon job completion (respects Pro status and frequency caps).
+    ref.listen(jobFlowProvider, (prev, next) {
+      if (prev is! JobDone && next is JobDone) {
+        final isPro = ref.read(isProProvider);
+        AdService.instance.showJobCompletionInterstitial(isPro: isPro);
+      }
+    });
+
     return Scaffold(
       appBar: AppBar(
         title: Text(tool.title),
@@ -116,6 +125,7 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
             ),
         ],
       ),
+      bottomNavigationBar: const AdBannerWidget(),
       body: SafeArea(
         child: switch (state) {
           JobIdle() => _PickStage(
@@ -491,15 +501,19 @@ class ImageConvertOptions extends ConsumerWidget {
             Text(loc.convertToTitle,
                 style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
-            SegmentedButton<ImageTarget>(
-              segments: const [
-                ButtonSegment(value: ImageTarget.jpeg, label: Text('JPG')),
-                ButtonSegment(value: ImageTarget.png, label: Text('PNG')),
-                ButtonSegment(value: ImageTarget.webp, label: Text('WebP')),
-              ],
-              selected: {target},
-              onSelectionChanged: (s) =>
-                  ref.read(imageConvertTargetProvider.notifier).state = s.first,
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ImageTarget>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: ImageTarget.jpeg, label: Text('JPG')),
+                  ButtonSegment(value: ImageTarget.png, label: Text('PNG')),
+                  ButtonSegment(value: ImageTarget.webp, label: Text('WebP')),
+                ],
+                selected: {target},
+                onSelectionChanged: (s) =>
+                    ref.read(imageConvertTargetProvider.notifier).state = s.first,
+              ),
             ),
           ],
         ),
@@ -524,16 +538,20 @@ class ImageCompressOptions extends ConsumerWidget {
           children: [
             Text(loc.qualityTitle, style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
-            SegmentedButton<ImageQuality>(
-              segments: [
-                ButtonSegment(value: ImageQuality.low, label: Text(loc.qualityLow)),
-                ButtonSegment(value: ImageQuality.medium, label: Text(loc.qualityMedium)),
-                ButtonSegment(value: ImageQuality.high, label: Text(loc.qualityHigh)),
-              ],
-              selected: {options.quality},
-              onSelectionChanged: (s) => ref
-                  .read(imageCompressOptionsProvider.notifier)
-                  .state = options.withQuality(s.first),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ImageQuality>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: ImageQuality.low, label: Text(loc.qualityLow)),
+                  ButtonSegment(value: ImageQuality.medium, label: Text(loc.qualityMedium)),
+                  ButtonSegment(value: ImageQuality.high, label: Text(loc.qualityHigh)),
+                ],
+                selected: {options.quality},
+                onSelectionChanged: (s) => ref
+                    .read(imageCompressOptionsProvider.notifier)
+                    .state = options.withQuality(s.first),
+              ),
             ),
             const SizedBox(height: 12),
             SwitchListTile(
@@ -569,15 +587,19 @@ class PdfToImagesOptions extends ConsumerWidget {
           children: [
             Text(loc.formatTitle, style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
-            SegmentedButton<PdfToImagesFormat>(
-              segments: [
-                ButtonSegment(value: PdfToImagesFormat.png, label: const Text('PNG')),
-                ButtonSegment(value: PdfToImagesFormat.jpeg, label: const Text('JPG')),
-              ],
-              selected: {options.format},
-              onSelectionChanged: (s) => ref
-                  .read(pdfToImagesOptionsProvider.notifier)
-                  .state = options.withFormat(s.first),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<PdfToImagesFormat>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: PdfToImagesFormat.png, label: const Text('PNG')),
+                  ButtonSegment(value: PdfToImagesFormat.jpeg, label: const Text('JPG')),
+                ],
+                selected: {options.format},
+                onSelectionChanged: (s) => ref
+                    .read(pdfToImagesOptionsProvider.notifier)
+                    .state = options.withFormat(s.first),
+              ),
             ),
             const SizedBox(height: 12),
             Text(loc.dpiTitle(options.dpi),
@@ -710,14 +732,18 @@ class ImagesToPdfOptions extends ConsumerWidget {
           children: [
             Text(loc.fitTitle, style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
-            SegmentedButton<ImageFit>(
-              segments: [
-                ButtonSegment(value: ImageFit.imageSize, label: Text(loc.fitImageSize)),
-                ButtonSegment(value: ImageFit.a4, label: Text(loc.fitA4)),
-              ],
-              selected: {fit},
-              onSelectionChanged: (s) =>
-                  ref.read(imagesToPdfFitProvider.notifier).state = s.first,
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ImageFit>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: ImageFit.imageSize, label: Text(loc.fitImageSize)),
+                  ButtonSegment(value: ImageFit.a4, label: Text(loc.fitA4)),
+                ],
+                selected: {fit},
+                onSelectionChanged: (s) =>
+                    ref.read(imagesToPdfFitProvider.notifier).state = s.first,
+              ),
             ),
           ],
         ),
@@ -754,16 +780,20 @@ class SplitOptions extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SegmentedButton<SplitMode>(
-              segments: [
-                ButtonSegment(value: SplitMode.everyN, label: Text(loc.splitModeEveryN)),
-                ButtonSegment(value: SplitMode.ranges, label: Text(loc.splitModeRanges)),
-                ButtonSegment(value: SplitMode.extract, label: Text(loc.splitModeExtract)),
-              ],
-              selected: {options.mode},
-              onSelectionChanged: (s) => ref
-                  .read(splitOptionsProvider.notifier)
-                  .state = options.publish(s.first),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<SplitMode>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: SplitMode.everyN, label: Text(loc.splitModeEveryN)),
+                  ButtonSegment(value: SplitMode.ranges, label: Text(loc.splitModeRanges)),
+                  ButtonSegment(value: SplitMode.extract, label: Text(loc.splitModeExtract)),
+                ],
+                selected: {options.mode},
+                onSelectionChanged: (s) => ref
+                    .read(splitOptionsProvider.notifier)
+                    .state = options.publish(s.first),
+              ),
             ),
             const SizedBox(height: 12),
             // BUGFIX (options out of sync): every field re-publishes the
@@ -839,15 +869,19 @@ class PdfCompressOptions extends ConsumerWidget {
           children: [
             Text(loc.qualityTitle, style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
-            SegmentedButton<PdfCompressQuality>(
-              segments: [
-                ButtonSegment(value: PdfCompressQuality.low, label: Text(loc.qualityLow)),
-                ButtonSegment(value: PdfCompressQuality.medium, label: Text(loc.qualityMedium)),
-                ButtonSegment(value: PdfCompressQuality.high, label: Text(loc.qualityHigh)),
-              ],
-              selected: {quality},
-              onSelectionChanged: (s) =>
-                  ref.read(pdfCompressQualityProvider.notifier).state = s.first,
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<PdfCompressQuality>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: PdfCompressQuality.low, label: Text(loc.qualityLow)),
+                  ButtonSegment(value: PdfCompressQuality.medium, label: Text(loc.qualityMedium)),
+                  ButtonSegment(value: PdfCompressQuality.high, label: Text(loc.qualityHigh)),
+                ],
+                selected: {quality},
+                onSelectionChanged: (s) =>
+                    ref.read(pdfCompressQualityProvider.notifier).state = s.first,
+              ),
             ),
           ],
         ),

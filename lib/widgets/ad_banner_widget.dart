@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+import '../core/ads/ad_connectivity.dart';
 import '../core/ads/ad_ids.dart';
 import '../core/monetization/monetization_providers.dart';
 
@@ -35,6 +37,7 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
   bool _isLoaded = false;
   bool _hasFailed = false;
   bool _isInteractive = false;
+  StreamSubscription<void>? _reconnectSub;
 
   bool get _isSupportedPlatform =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
@@ -43,6 +46,23 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
   void initState() {
     super.initState();
     _checkAndLoad();
+    _listenToReconnection();
+  }
+
+  void _listenToReconnection() {
+    _reconnectSub = AdConnectivity.instance.onReconnected.listen((_) {
+      if (!mounted) return;
+      final isPro = ref.read(isProProvider);
+      if (isPro || !_isSupportedPlatform) return;
+
+      if (_bannerAd == null || _hasFailed || !_isLoaded) {
+        debugPrint('[AdBannerWidget] Network reconnected — auto-retrying banner load');
+        setState(() {
+          _hasFailed = false;
+        });
+        _loadAd();
+      }
+    });
   }
 
   void _checkAndLoad() {
@@ -93,6 +113,8 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
 
   @override
   void dispose() {
+    _reconnectSub?.cancel();
+    _reconnectSub = null;
     _bannerAd?.dispose();
     _bannerAd = null;
     super.dispose();

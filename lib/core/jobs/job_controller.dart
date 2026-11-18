@@ -236,10 +236,12 @@ class JobFlowController extends Notifier<JobFlowState> {
   JobFlowState build() => const JobIdle();
 
   Future<String> _ensureOutputDir() async {
-    if (_outputDir != null) return _outputDir!;
     final docs = await appDocumentsPath();
     final dir = '${Directory(docs).path}${Platform.pathSeparator}outputs';
-    Directory(dir).createSync(recursive: true);
+    final directory = Directory(dir);
+    if (!directory.existsSync()) {
+      directory.createSync(recursive: true);
+    }
     return _outputDir = dir;
   }
 

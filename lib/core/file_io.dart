@@ -9,6 +9,10 @@ const String kPfTempSuffix = '.pf-tmp';
 /// Returns a destination path that never overwrites an existing file:
 /// `report.pdf` → `report (2).pdf` → `report (3).pdf` … (edge case #33).
 String uniqueDestination(String directory, String fileName) {
+  final dir = Directory(directory);
+  if (!dir.existsSync()) {
+    dir.createSync(recursive: true);
+  }
   final dot = fileName.lastIndexOf('.');
   final stem = dot > 0 ? fileName.substring(0, dot) : fileName;
   final ext = dot > 0 ? fileName.substring(dot) : '';
@@ -28,6 +32,10 @@ String uniqueDestination(String directory, String fileName) {
 Future<void> atomicWriteBytes(String targetPath, Uint8List bytes) async {
   final tempPath = '$targetPath$kPfTempSuffix';
   final temp = File(tempPath);
+  final parent = temp.parent;
+  if (!parent.existsSync()) {
+    parent.createSync(recursive: true);
+  }
   try {
     await temp.writeAsBytes(bytes, flush: true);
     await temp.rename(targetPath);
@@ -49,6 +57,10 @@ Future<int> atomicCopyFile(
   final source = File(sourcePath);
   final total = source.lengthSync();
   final temp = File('$targetPath$kPfTempSuffix');
+  final parent = temp.parent;
+  if (!parent.existsSync()) {
+    parent.createSync(recursive: true);
+  }
   final input = source.openSync();
   final output = temp.openSync(mode: FileMode.write);
   var written = 0;

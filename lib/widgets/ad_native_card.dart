@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+import '../core/ads/ad_connectivity.dart';
 import '../core/ads/ad_ids.dart';
 import '../core/monetization/monetization_providers.dart';
 
@@ -20,6 +22,7 @@ class _AdNativeCardState extends ConsumerState<AdNativeCard> {
   NativeAd? _nativeAd;
   bool _isLoaded = false;
   bool _hasFailed = false;
+  StreamSubscription<void>? _reconnectSub;
 
   bool get _isSupportedPlatform =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
@@ -28,6 +31,23 @@ class _AdNativeCardState extends ConsumerState<AdNativeCard> {
   void initState() {
     super.initState();
     _checkAndLoad();
+    _listenToReconnection();
+  }
+
+  void _listenToReconnection() {
+    _reconnectSub = AdConnectivity.instance.onReconnected.listen((_) {
+      if (!mounted) return;
+      final isPro = ref.read(isProProvider);
+      if (isPro || !_isSupportedPlatform) return;
+
+      if (_nativeAd == null || _hasFailed || !_isLoaded) {
+        debugPrint('[AdNativeCard] Network reconnected — auto-retrying native ad load');
+        setState(() {
+          _hasFailed = false;
+        });
+        _loadAd();
+      }
+    });
   }
 
   void _checkAndLoad() {
@@ -71,6 +91,8 @@ class _AdNativeCardState extends ConsumerState<AdNativeCard> {
 
   @override
   void dispose() {
+    _reconnectSub?.cancel();
+    _reconnectSub = null;
     _nativeAd?.dispose();
     _nativeAd = null;
     super.dispose();

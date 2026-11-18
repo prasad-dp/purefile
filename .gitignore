@@ -47,3 +47,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local agents and marketing generation assets
+.agents/
+store_assets/

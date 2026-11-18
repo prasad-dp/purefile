@@ -18,7 +18,7 @@ PfMagic sniffMagic(Uint8List head) {
   if (head.length >= 4 && head[0] == 0x89 && head[1] == 0x50 && head[2] == 0x4E && head[3] == 0x47) {
     return PfMagic.png;
   }
-  if (head.length >= 3 && head[0] == 0xFF && head[1] == 0xD8 && head[2] == 0xFF) {
+  if (head.length >= 2 && head[0] == 0xFF && head[1] == 0xD8) {
     return PfMagic.jpeg;
   }
   if (startsWith('RIFF', 0) && startsWith('WEBP', 8)) return PfMagic.webp;

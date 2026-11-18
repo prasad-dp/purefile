@@ -33,6 +33,7 @@ dependencies:
   receive_sharing_intent: 1.8.1
   in_app_purchase: ^3.2.0
   google_mobile_ads: ^9.2.0
+  connectivity_plus: ^7.3.1
 
 dev_dependencies:
   flutter_test:
