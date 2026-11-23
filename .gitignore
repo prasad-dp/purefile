@@ -51,3 +51,5 @@ app.*.map.json
 # Local agents and marketing generation assets
 .agents/
 store_assets/
+release_bundle/
+

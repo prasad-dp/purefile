@@ -88,7 +88,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aboutBody =>
-      'PureFile 1.0.0 · 100% offline · no accounts, no uploads';
+      'PureFile 0.0.1 · 100% offline · no accounts, no uploads';
 
   @override
   String get onboarding1Title => 'One toolbox for your files';

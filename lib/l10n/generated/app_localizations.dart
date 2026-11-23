@@ -247,7 +247,7 @@ abstract class AppLocalizations {
   /// No description provided for @aboutBody.
   ///
   /// In en, this message translates to:
-  /// **'PureFile 1.0.0 · 100% offline · no accounts, no uploads'**
+  /// **'PureFile 0.0.1 · 100% offline · no accounts, no uploads'**
   String get aboutBody;
 
   /// No description provided for @onboarding1Title.
