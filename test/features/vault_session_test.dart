@@ -315,4 +315,20 @@ void main() {
     await session.emergencyReset();
     expect(state.phase, VaultPhase.uninitialized);
   });
+
+  test('getItemBytes returns decrypted bytes in-memory without disk view writes', () async {
+    attachFresh();
+    await session.initialize('secret 12345678', 'secret 12345678');
+    final src = File('${root.path}/sample.png')..writeAsBytesSync([1, 2, 3, 4, 5]);
+    await session.importFile(src.path);
+    final item = state.items.first;
+
+    final bytes = await session.getItemBytes(item.id);
+    expect(bytes, isNotNull);
+    expect(bytes, equals([1, 2, 3, 4, 5]));
+
+    // Verify vault_views directory was NOT created or used
+    final viewsDir = Directory('${root.path}/vault_views');
+    expect(viewsDir.existsSync(), isFalse);
+  });
 }

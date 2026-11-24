@@ -114,6 +114,19 @@
   "@vaultRemoveBody": { "placeholders": { "name": { "type": "String" } } },
   "vaultRemoveConfirm": "Remove",
   "vaultEncryptedNote": "encrypted on device",
+  "vaultViewerTitle": "Vault Secure Viewer",
+  "vaultViewerInMemoryNote": "Private in-memory view · Zero disk footprint",
+  "vaultViewerExternalTitle": "Open in external app?",
+  "vaultViewerExternalBody": "Opening in an external app will temporarily decrypt a copy onto device storage where third-party apps can access or cache it.\n\nDo you want to continue?",
+  "vaultViewerUnsupportedTitle": "Cannot preview file",
+  "vaultViewerUnsupportedBody": "This file format cannot be viewed securely in memory. You can save/export it or open with an external app.",
+  "vaultViewerPageIndicator": "Page {current} of {total}",
+  "@vaultViewerPageIndicator": {
+    "placeholders": {
+      "current": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
   "privacyProcessed": "files processed",
   "privacyUploaded": "files uploaded",
   "privacyFactsTitle": "Why the 0 stays 0",

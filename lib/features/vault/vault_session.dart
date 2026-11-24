@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -570,6 +571,20 @@ class VaultSession extends Notifier<VaultSessionState> {
       state = state.withItems(await _safeItems());
     } catch (e) {
       state = state.copyWith(lastError: e.toString());
+    } finally {
+      state = state.copyWith(busy: false);
+    }
+  }
+
+  /// In-memory view: retrieves the decrypted bytes of an item directly in RAM
+  /// without writing anything to disk. Used for secure in-app viewing (PDFs & Images).
+  Future<Uint8List?> getItemBytes(String id) async {
+    state = state.copyWith(busy: true, lastError: null);
+    try {
+      return await store.plainBytesOf(id);
+    } catch (e) {
+      state = state.copyWith(lastError: e.toString());
+      return null;
     } finally {
       state = state.copyWith(busy: false);
     }

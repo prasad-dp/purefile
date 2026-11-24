@@ -6,11 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_filex/open_filex.dart';
 
 import '../../core/jobs/job_controller.dart';
+import '../../core/security/window_security.dart';
 import '../../core/theme.dart' show PfColors;
 import 'package:flutter/services.dart';
 import '../../core/vault/vault_crypto.dart';
 import '../../core/vault/vault_store.dart';
 import '../../l10n/generated/app_localizations.dart';
+import 'vault_file_viewer.dart';
 import 'vault_session.dart';
 
 /// Private Vault (feature 14): setup → lock screens → encrypted file list.
@@ -28,6 +30,8 @@ class _VaultScreenState extends ConsumerState<VaultScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Secure vault contents from screen captures and task thumbnails
+    WindowSecurity.setSecure(true);
     // Attach after the first frame: attach() does sync disk probes and the
     // session must exist before any phase call. Gate stays default (device).
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -42,6 +46,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    WindowSecurity.setSecure(false);
     super.dispose();
   }
 
@@ -170,12 +175,59 @@ class _UnlockedViewState extends ConsumerState<_UnlockedView> {
     await ref.read(vaultSessionProvider.notifier).importFile(path);
   }
 
-  /// In-place view: decrypts to a private views dir and opens with the OS
-  /// viewer. The vault copy stays; the plaintext is wiped on session end.
+  /// Secure in-memory view: for PDFs and Images, decrypts directly into RAM
+  /// with zero disk footprint and renders in the in-app viewer with FLAG_SECURE.
+  /// For other types, provides an explicit privacy prompt before external viewing.
   Future<void> _view(VaultItem item) async {
-    final path = await ref.read(vaultSessionProvider.notifier).viewItem(item.id);
-    if (path == null || !mounted) return;
-    await OpenFilex.open(path);
+    final ext = item.name.contains('.')
+        ? item.name.split('.').last.toLowerCase()
+        : '';
+    final isImage = const ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'].contains(ext);
+    final isPdf = ext == 'pdf';
+
+    if (isImage || isPdf) {
+      final bytes = await ref.read(vaultSessionProvider.notifier).getItemBytes(item.id);
+      if (bytes == null || !mounted) return;
+
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (context) => VaultFileViewer(
+            item: item,
+            bytes: bytes,
+            isPdf: isPdf,
+            onSaveBack: () => _saveBack(item),
+            onRemove: () => _remove(item),
+            onOpenExternal: () async {
+              final path = await ref.read(vaultSessionProvider.notifier).viewItem(item.id);
+              if (path != null) await OpenFilex.open(path);
+            },
+          ),
+        ),
+      );
+    } else {
+      final loc = AppLocalizations.of(context)!;
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(loc.vaultViewerUnsupportedTitle),
+          content: Text(loc.vaultViewerUnsupportedBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(loc.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(loc.open),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true || !mounted) return;
+      final path = await ref.read(vaultSessionProvider.notifier).viewItem(item.id);
+      if (path == null || !mounted) return;
+      await OpenFilex.open(path);
+    }
   }
 
   /// Type-aware save-back: the OS save dialog starts in the type-matching

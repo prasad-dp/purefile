@@ -730,6 +730,48 @@ abstract class AppLocalizations {
   /// **'encrypted on device'**
   String get vaultEncryptedNote;
 
+  /// No description provided for @vaultViewerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault Secure Viewer'**
+  String get vaultViewerTitle;
+
+  /// No description provided for @vaultViewerInMemoryNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Private in-memory view · Zero disk footprint'**
+  String get vaultViewerInMemoryNote;
+
+  /// No description provided for @vaultViewerExternalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in external app?'**
+  String get vaultViewerExternalTitle;
+
+  /// No description provided for @vaultViewerExternalBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening in an external app will temporarily decrypt a copy onto device storage where third-party apps can access or cache it.\n\nDo you want to continue?'**
+  String get vaultViewerExternalBody;
+
+  /// No description provided for @vaultViewerUnsupportedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot preview file'**
+  String get vaultViewerUnsupportedTitle;
+
+  /// No description provided for @vaultViewerUnsupportedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This file format cannot be viewed securely in memory. You can save/export it or open with an external app.'**
+  String get vaultViewerUnsupportedBody;
+
+  /// No description provided for @vaultViewerPageIndicator.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {current} of {total}'**
+  String vaultViewerPageIndicator(int current, int total);
+
   /// No description provided for @privacyProcessed.
   ///
   /// In en, this message translates to:

@@ -357,6 +357,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vaultEncryptedNote => 'encrypted on device';
 
   @override
+  String get vaultViewerTitle => 'Vault Secure Viewer';
+
+  @override
+  String get vaultViewerInMemoryNote =>
+      'Private in-memory view · Zero disk footprint';
+
+  @override
+  String get vaultViewerExternalTitle => 'Open in external app?';
+
+  @override
+  String get vaultViewerExternalBody =>
+      'Opening in an external app will temporarily decrypt a copy onto device storage where third-party apps can access or cache it.\n\nDo you want to continue?';
+
+  @override
+  String get vaultViewerUnsupportedTitle => 'Cannot preview file';
+
+  @override
+  String get vaultViewerUnsupportedBody =>
+      'This file format cannot be viewed securely in memory. You can save/export it or open with an external app.';
+
+  @override
+  String vaultViewerPageIndicator(int current, int total) {
+    return 'Page $current of $total';
+  }
+
+  @override
   String get privacyProcessed => 'files processed';
 
   @override
