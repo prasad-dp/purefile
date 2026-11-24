@@ -85,3 +85,8 @@
 # Google ML Kit Commons
 -keep class com.google_mlkit_commons.** { *; }
 
+# Google Mobile Ads (AdMob)
+-keep class com.google.android.gms.ads.** { *; }
+-dontwarn com.google.android.gms.ads.**
+
+
