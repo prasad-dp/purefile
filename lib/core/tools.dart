@@ -5,14 +5,13 @@ import 'package:flutter/material.dart';
 /// Every tool the app will ship. Features 1+ implement the actual pipelines;
 /// unimplemented tools render with a "coming in this build" state until their
 /// feature lands (docs/plan.md — build order).
-enum PfCategory { pdf, image, zip, scan, ocr, sign, vault }
+enum PfCategory { pdf, image, zip, ocr, sign, vault }
 
 extension PfCategoryColor on PfCategory {
   Color get color => switch (this) {
         PfCategory.pdf => const Color(0xFFE11D48),
         PfCategory.image => const Color(0xFF7C3AED),
         PfCategory.zip => const Color(0xFFD97706),
-        PfCategory.scan => const Color(0xFF059669),
         PfCategory.ocr => const Color(0xFF2563EB),
         PfCategory.sign => const Color(0xFFDB2777),
         PfCategory.vault => const Color(0xFF475569),

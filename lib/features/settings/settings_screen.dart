@@ -15,7 +15,6 @@ import '../../core/theme.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/ad_banner_widget.dart';
 import '../../widgets/ios_group.dart';
-import 'report_problem_sheet.dart';
 
 /// Settings: iOS inset-grouped rows — appearance with the theme-mode
 /// segmented control, storage & cache cleaner, privacy dashboard, and about.
@@ -338,7 +337,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   title: 'Temporary Cache',
                   subtitle: _tempCacheBytes == null
                       ? loc.storageCalculating
-                      : '${formatMb(_tempCacheBytes!)} · Cached buffers & temporary scans',
+                      : '${formatMb(_tempCacheBytes!)} · Cached buffers & temporary files',
                   leading: const _IconPlate(
                     icon: Icons.cleaning_services_rounded,
                     color: PfColors.warning,
@@ -379,31 +378,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           PfSection(
-            child: Column(
-              children: [
-                PfGroupItem(
-                  title: loc.privacyDashboard,
-                  subtitle: loc.privacyDashboardBody,
-                  leading: const _IconPlate(
-                    icon: Icons.verified_user_rounded,
-                    color: PfColors.success,
-                  ),
-                  showChevron: true,
-                  first: true,
-                  onTap: () => context.push('/privacy'),
-                ),
-                PfGroupItem(
-                  title: 'Report a Problem',
-                  subtitle: 'Feedback & local diagnostic logs',
-                  leading: const _IconPlate(
-                    icon: Icons.support_agent_rounded,
-                    color: PfColors.categoryPdf,
-                  ),
-                  showChevron: true,
-                  last: true,
-                  onTap: () => ReportProblemSheet.show(context),
-                ),
-              ],
+            child: PfGroupItem(
+              title: loc.privacyDashboard,
+              subtitle: loc.privacyDashboardBody,
+              leading: const _IconPlate(
+                icon: Icons.verified_user_rounded,
+                color: PfColors.success,
+              ),
+              showChevron: true,
+              first: true,
+              last: true,
+              onTap: () => context.push('/privacy'),
             ),
           ),
           PfSection(

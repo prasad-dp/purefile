@@ -27,7 +27,7 @@ void main() {
   });
 
   group('Report a Problem & Crash Log flow', () {
-    testWidgets('Settings screen renders Report a Problem and opens sheet on tap', (tester) async {
+    testWidgets('Settings screen does not render Report a Problem', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -39,21 +39,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Scroll down to bring "Report a Problem" into view
-      await tester.drag(find.byType(ListView), const Offset(0, -350));
-      await tester.pumpAndSettle();
-
+      // Verify "Report a Problem" is removed from Settings screen
       final reportFinder = find.text('Report a Problem');
-      expect(reportFinder, findsOneWidget);
-
-      // Tap on it to open the bottom sheet
-      await tester.tap(reportFinder);
-      await tester.pumpAndSettle();
-
-      // Verify the ReportProblemSheet is shown
-      expect(find.byType(ReportProblemSheet), findsOneWidget);
-      expect(find.text('Feedback & local diagnostics'), findsOneWidget);
-      expect(find.text('Share Diagnostic Report'), findsOneWidget);
+      expect(reportFinder, findsNothing);
     });
 
     testWidgets('PrivacyDashboardScreen does not expose crash log directly', (tester) async {

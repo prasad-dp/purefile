@@ -251,7 +251,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                 : null,
                           ),
                         ),
-                        for (final c in PfCategory.values) ...[
+                        for (final c in PfCategory.values
+                            .where((c) => kPfTools.any((t) => t.category == c))) ...[
                           const SizedBox(width: 8),
                           FilterChip(
                             avatar: Container(
@@ -495,7 +496,6 @@ String categoryLabel(AppLocalizations loc, PfCategory category) => switch (categ
       PfCategory.pdf => loc.categoryPdf,
       PfCategory.image => loc.categoryImage,
       PfCategory.zip => loc.categoryZip,
-      PfCategory.scan => loc.categoryScan,
       PfCategory.ocr => loc.categoryOcr,
       PfCategory.sign => loc.categorySign,
       PfCategory.vault => loc.categoryVault,
