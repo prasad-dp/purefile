@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 class WindowSecurity {
   WindowSecurity._();
 
-  static const _channel = MethodChannel('com.purefile.purefile/security');
+  static const _channel = MethodChannel('com.purefile.toolbox/security');
 
   /// Toggles FLAG_SECURE on the native Android window.
   /// No-op on unsupported platforms or when running in tests.

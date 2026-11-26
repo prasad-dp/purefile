@@ -58,7 +58,7 @@
 -dontwarn javax.annotation.**
 
 # Application Host
--keep class com.purefile.purefile.** { *; }
+-keep class com.purefile.toolbox.** { *; }
 
 # AndroidX & AppCompat
 -keep class androidx.appcompat.** { *; }

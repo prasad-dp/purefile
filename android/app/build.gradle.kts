@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "com.purefile.purefile"
+    namespace = "com.purefile.toolbox"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -18,7 +18,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.purefile.purefile"
+        applicationId = "com.purefile.toolbox"
         // PureFile supports Android 7.0+ (docs/requirements.md N2).
         minSdk = 24
         targetSdk = flutter.targetSdkVersion

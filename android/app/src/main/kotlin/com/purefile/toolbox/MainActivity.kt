@@ -1,4 +1,4 @@
-package com.purefile.purefile
+package com.purefile.toolbox
 
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -8,7 +8,7 @@ import io.flutter.plugin.common.MethodChannel
 // FlutterFragmentActivity (not FlutterActivity): local_auth's Android
 // BiometricPrompt requires a FragmentActivity host (feature 14 vault).
 class MainActivity : FlutterFragmentActivity() {
-    private val SECURITY_CHANNEL = "com.purefile.purefile/security"
+    private val SECURITY_CHANNEL = "com.purefile.toolbox/security"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
