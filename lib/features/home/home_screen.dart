@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme.dart';
 import '../../core/tools.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../widgets/ad_banner_widget.dart';
+import '../../widgets/ad_native_card.dart';
 import '../../widgets/hero_header.dart';
 import '../../widgets/theme_toggle.dart';
 import '../../widgets/tool_card.dart';
@@ -137,6 +139,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final width = MediaQuery.sizeOf(context).width;
     final crossAxisCount = width >= 900 ? 4 : (width >= 560 ? 3 : 2);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final cardMainAxisExtent =
+        (148.0 + ((textScale - 1.0).clamp(0.0, 1.5) * 48.0)).ceilToDouble();
     final hasKeyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final isSearching = _query.isNotEmpty ||
         _searchController.text.isNotEmpty ||
@@ -151,6 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _handleBack();
       },
       child: Scaffold(
+        bottomNavigationBar: const AdBannerWidget(),
         body: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: () {
@@ -321,20 +327,29 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      'Quick Access',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2,
-                          ),
+                    Expanded(
+                      child: Text(
+                        'Quick Access',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                            ),
+                      ),
                     ),
-                    const Spacer(),
-                    Text(
-                      'Long-press to pin',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            fontSize: 11,
-                          ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Long-press to pin',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              fontSize: 11,
+                            ),
+                      ),
                     ),
                   ],
                 ),
@@ -347,7 +362,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisCount: crossAxisCount,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
-                  childAspectRatio: 1.3,
+                  mainAxisExtent: cardMainAxisExtent,
                 ),
                 itemCount: pinnedTools.length,
                 itemBuilder: (context, i) {
@@ -386,28 +401,35 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: SliverGrid.builder(
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: crossAxisCount,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.3,
+            () {
+              final categoryTools =
+                  tools.where((t) => t.category == category).toList(growable: false);
+              return SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: SliverGrid.builder(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: crossAxisCount,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    mainAxisExtent: cardMainAxisExtent,
+                  ),
+                  itemCount: categoryTools.length,
+                  itemBuilder: (context, i) {
+                    final tool = categoryTools[i];
+                    return ToolCard(
+                      tool: tool,
+                      isPinned: _pinnedToolIds.contains(tool.id),
+                      onTap: () => context.push(tool.route),
+                      onTogglePin: () => _togglePin(tool.id),
+                    );
+                  },
                 ),
-                itemCount: tools.where((t) => t.category == category).length,
-                itemBuilder: (context, i) {
-                  final tool =
-                      tools.where((t) => t.category == category).elementAt(i);
-                  return ToolCard(
-                    tool: tool,
-                    isPinned: _pinnedToolIds.contains(tool.id),
-                    onTap: () => context.push(tool.route),
-                    onTogglePin: () => _togglePin(tool.id),
-                  );
-                },
-              ),
-            ),
+              );
+            }(),
+            if (_query.isEmpty &&
+                _selectedCategory == null &&
+                category == PfCategory.pdf)
+              const SliverToBoxAdapter(child: AdNativeCard()),
           ],
           const SliverToBoxAdapter(child: SizedBox(height: 40)),
         ],

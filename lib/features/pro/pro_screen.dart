@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -39,6 +40,18 @@ class _ProScreenState extends ConsumerState<ProScreen> {
     final billing = ref.watch(billingServiceProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    ref.listen<bool>(isProProvider, (prev, next) {
+      if (prev == false && next == true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('PureFile Pro activated! Enjoy unlimited access.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        _safePop();
+      }
+    });
+
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF0B0F17) : const Color(0xFFF8FAFC),
       appBar: AppBar(
@@ -52,11 +65,24 @@ class _ProScreenState extends ConsumerState<ProScreen> {
           TextButton(
             onPressed: () async {
               PfHaptics.tap();
+              if (!billing.isAvailable) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Connect to the internet to restore Google Play purchases.',
+                      ),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+                return;
+              }
               await billing.restorePurchases();
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('Purchases restored successfully'),
+                    content: Text('Checking Google Play for previous purchases…'),
                     behavior: SnackBarBehavior.floating,
                   ),
                 );
@@ -165,13 +191,15 @@ class _ProScreenState extends ConsumerState<ProScreen> {
                         color: isDark ? PfColors.textMutedDark : PfColors.textMutedLight,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    OutlinedButton(
-                      onPressed: () async {
-                        await ref.read(isProProvider.notifier).setPro(false);
-                      },
-                      child: const Text('Switch to Free (Test Mode)'),
-                    ),
+                    if (kDebugMode) ...[
+                      const SizedBox(height: 16),
+                      OutlinedButton(
+                        onPressed: () async {
+                          await ref.read(isProProvider.notifier).setPro(false);
+                        },
+                        child: const Text('Switch to Free (Test Mode)'),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -217,10 +245,10 @@ class _ProScreenState extends ConsumerState<ProScreen> {
                     ),
                     Divider(height: 20),
                     _FeatureRow(
-                      icon: Icons.draw_rounded,
+                      icon: Icons.folder_zip_rounded,
                       iconColor: Color(0xFFEC4899),
-                      title: 'Unlimited Signatures',
-                      subtitle: 'Save and manage all your signatures in Signature Studio.',
+                      title: '1 GB Archive Extraction',
+                      subtitle: 'Unpack large ZIP archives up to 1 GB (free tier is 200 MB).',
                     ),
                   ],
                 ),
@@ -523,15 +551,16 @@ class _ProScreenState extends ConsumerState<ProScreen> {
                             (p) => p.id == _selectedProductId,
                             orElse: () => billing.products.first,
                           );
-                          await billing.purchase(selected);
-                          if (context.mounted) {
+                          final started = await billing.purchase(selected);
+                          if (!started && context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('PureFile Pro activated! Enjoy unlimited access.'),
+                                content: Text(
+                                  'Google Play Billing is unavailable. Connect to the internet and try again.',
+                                ),
                                 behavior: SnackBarBehavior.floating,
                               ),
                             );
-                            _safePop();
                           }
                         } finally {
                           if (mounted) {
@@ -558,13 +587,14 @@ class _ProScreenState extends ConsumerState<ProScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Guarantee note
+              // Guarantee & Google Play Billing subscription disclosure
               Center(
                 child: Text(
-                  '100% Offline processing guarantee · No recurring hidden fees',
+                  '100% Offline processing · Subscriptions auto-renew unless cancelled at least 24 hours before the end of the current period in Google Play Subscriptions.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 11,
+                    height: 1.4,
                     color: isDark ? PfColors.textMutedDark : PfColors.textMutedLight,
                   ),
                 ),

@@ -42,18 +42,21 @@ class PfProductItem {
 /// Billing service managing In-App Purchases and Pro entitlement state.
 class BillingService {
   BillingService({this.prefs, InAppPurchase? iap})
-      : _iap = iap ?? InAppPurchase.instance;
+      : _isPro = prefs?.getBool(prefKeyIsPro) ?? false {
+    _iap = iap;
+  }
 
   static const String prefKeyIsPro = 'pf.monetization.is_pro';
 
   SharedPreferences? prefs;
-  final InAppPurchase _iap;
+  InAppPurchase? _iap;
+  InAppPurchase get _store => _iap ??= InAppPurchase.instance;
   StreamSubscription<List<PurchaseDetails>>? _subscription;
 
   final _proStatusController = StreamController<bool>.broadcast();
   Stream<bool> get proStatusStream => _proStatusController.stream;
 
-  bool _isPro = false;
+  bool _isPro;
   bool get isPro => _isPro;
 
   List<PfProductItem> _products = ProPricing.getFallbackProducts();
@@ -69,9 +72,9 @@ class BillingService {
     _proStatusController.add(_isPro);
 
     try {
-      _isAvailable = await _iap.isAvailable();
+      _isAvailable = await _store.isAvailable();
       if (_isAvailable) {
-        _subscription = _iap.purchaseStream.listen(
+        _subscription = _store.purchaseStream.listen(
           _handlePurchaseUpdates,
           onError: (Object error) {
             debugPrint('[BillingService] Purchase stream error: $error');
@@ -90,7 +93,7 @@ class BillingService {
   /// Loads registered products from store or populates fallbacks.
   Future<void> loadProducts() async {
     try {
-      final response = await _iap.queryProductDetails(PfProductIds.all);
+      final response = await _store.queryProductDetails(PfProductIds.all);
       if (response.productDetails.isNotEmpty) {
         _products = response.productDetails.map((details) {
           final isLifetime = details.id == PfProductIds.lifetime;
@@ -136,18 +139,33 @@ class BillingService {
 
   /// Initiates purchase flow.
   Future<bool> purchase(PfProductItem item) async {
-    if (item.rawDetails == null || !_isAvailable) {
-      // In offline / simulator / test environments, toggle Pro directly for testing.
-      await setProStatus(true);
-      return true;
+    if (!_isAvailable) {
+      if (kDebugMode) {
+        // In debug/simulator/test environments, toggle Pro directly for testing.
+        await setProStatus(true);
+        return true;
+      }
+      return false;
     }
 
-    final purchaseParam = PurchaseParam(productDetails: item.rawDetails!);
-    if (item.id == PfProductIds.lifetime) {
-      return await _iap.buyNonConsumable(purchaseParam: purchaseParam);
-    } else {
-      return await _iap.buyNonConsumable(purchaseParam: purchaseParam);
+    var target = item;
+    if (target.rawDetails == null) {
+      await loadProducts();
+      target = _products.firstWhere(
+        (p) => p.id == item.id,
+        orElse: () => item,
+      );
+      if (target.rawDetails == null) {
+        if (kDebugMode) {
+          await setProStatus(true);
+          return true;
+        }
+        return false;
+      }
     }
+
+    final purchaseParam = PurchaseParam(productDetails: target.rawDetails!);
+    return await _store.buyNonConsumable(purchaseParam: purchaseParam);
   }
 
   /// Restores previous purchases for existing users.
@@ -156,7 +174,7 @@ class BillingService {
       return;
     }
     try {
-      await _iap.restorePurchases();
+      await _store.restorePurchases();
     } catch (e) {
       debugPrint('[BillingService] Restore purchases error: $e');
     }
@@ -174,7 +192,7 @@ class BillingService {
           await setProStatus(true);
         }
         if (purchaseDetails.pendingCompletePurchase) {
-          await _iap.completePurchase(purchaseDetails);
+          await _store.completePurchase(purchaseDetails);
         }
       }
     }

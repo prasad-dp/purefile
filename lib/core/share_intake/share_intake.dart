@@ -70,6 +70,7 @@ class ShareIntake extends Notifier<List<String>> {
   List<String> consume() {
     final paths = state;
     state = const [];
+    _resetPlatformIntent();
     return paths;
   }
 
@@ -78,6 +79,15 @@ class ShareIntake extends Notifier<List<String>> {
   /// (predictable; matches how other apps treat cancelled shares).
   void discard() {
     state = const [];
+    _resetPlatformIntent();
+  }
+
+  void _resetPlatformIntent() {
+    try {
+      ReceiveSharingIntent.instance.reset();
+    } catch (_) {
+      // No channel in tests/desktop — safe no-op.
+    }
   }
 }
 
@@ -100,11 +110,16 @@ typedef ShareSpecResolver = ({Set<PfMagic>? allowedMagic, int? maxFiles})
 Future<List<String>> eligibleToolIds(
   List<String> paths, {
   required ShareSpecResolver specFor,
+  bool isPro = false,
 }) async {
   final eligible = <String>[];
   for (final toolId in isFlowToolAll) {
     final spec = specFor(toolId);
-    final probe = await validatePick(paths, allowedMagic: spec.allowedMagic);
+    final probe = await validatePick(
+      paths,
+      allowedMagic: spec.allowedMagic,
+      isPro: isPro,
+    );
     final maxFiles = spec.maxFiles;
     if (probe.accepted.length == paths.length &&
         (maxFiles == null || paths.length <= maxFiles)) {

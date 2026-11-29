@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:purefile/core/share_intake/share_intake.dart';
+import 'package:purefile/features/share/share_chooser_screen.dart';
 import 'package:purefile/features/tools/tool_flow_screen.dart'
     show toolUiSpec;
+import 'package:purefile/l10n/generated/app_localizations.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -222,6 +226,66 @@ void main() {
           .writeAsBytesSync(pdf2);
       final eligible = await eligibleFor([p('doc.pdf'), p('doc2.pdf')]);
       expect(eligible, containsAll(['pdf_merge', 'zip_create']));
+    });
+  });
+
+  group('ShareChooserScreen regressions', () {
+    testWidgets(
+        'renders PDF tools without crashing on ocr and preserves pending paths until tool intake',
+        (tester) async {
+      ReceiveSharingIntent.setMockValues(
+        initialMedia: [media(p('doc.pdf'), SharedMediaType.file)],
+        mediaStream: const Stream.empty(),
+      );
+      await container.read(shareIntakeProvider.notifier).start();
+      expect(container.read(shareIntakeProvider), [p('doc.pdf')]);
+
+      List<String>? seenPendingInTargetRoute;
+      final router = GoRouter(
+        initialLocation: '/share',
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: Text('home')),
+          ),
+          GoRoute(
+            path: '/share',
+            builder: (_, _) => const ShareChooserScreen(),
+          ),
+          GoRoute(
+            path: '/tools/pdf-compress',
+            builder: (_, _) => Consumer(
+              builder: (_, ref, _) {
+                seenPendingInTargetRoute ??= ref.read(shareIntakeProvider);
+                return const Scaffold(body: Text('compress-target'));
+              },
+            ),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            routerConfig: router,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Should render Compress PDF without crashing on missing 'ocr' tool id.
+      expect(find.text('Compress PDF'), findsOneWidget);
+
+      await tester.tap(find.text('Compress PDF'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('compress-target'), findsOneWidget);
+      expect(seenPendingInTargetRoute, [p('doc.pdf')],
+          reason:
+              'ShareChooserScreen must leave pending paths intact for ToolFlowScreen._intakeShared() to consume');
     });
   });
 }

@@ -247,7 +247,7 @@ abstract class AppLocalizations {
   /// No description provided for @aboutBody.
   ///
   /// In en, this message translates to:
-  /// **'PureFile 0.0.1 · 100% offline · no accounts, no uploads'**
+  /// **'PureFile 1.0.0 · On-device file processing · no accounts, no uploads'**
   String get aboutBody;
 
   /// No description provided for @onboarding1Title.
@@ -271,7 +271,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboarding2Body.
   ///
   /// In en, this message translates to:
-  /// **'Everything runs on this device. No uploads, no accounts, no tracking — PureFile has no internet permission at all.'**
+  /// **'Every PDF, image, ZIP, scan, and vault file is processed locally on your device. No accounts and zero file uploads — ever.'**
   String get onboarding2Body;
 
   /// No description provided for @onboarding3Title.
@@ -793,7 +793,7 @@ abstract class AppLocalizations {
   /// No description provided for @privacyFactOffline.
   ///
   /// In en, this message translates to:
-  /// **'PureFile has no internet permission — the OS itself blocks any upload.'**
+  /// **'All file processing runs 100% locally on your device — your files are never uploaded.'**
   String get privacyFactOffline;
 
   /// No description provided for @privacyFactNoAccount.
@@ -805,7 +805,7 @@ abstract class AppLocalizations {
   /// No description provided for @privacyFactNoTracking.
   ///
   /// In en, this message translates to:
-  /// **'No analytics, no ads, no tracking SDKs.'**
+  /// **'Zero file cloud sync, local-only history, and 100% ad-free with PureFile Pro.'**
   String get privacyFactNoTracking;
 
   /// No description provided for @privacyTopTools.

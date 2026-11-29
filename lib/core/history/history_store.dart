@@ -103,17 +103,19 @@ class HistoryStore {
   Future<List<HistoryEntry>> load() async {
     final prefs = await SharedPreferences.getInstance();
     final now = _clock();
+    final decoded = _decode(prefs.getString(_key));
     final alive = <HistoryEntry>[];
-    for (final e in _decode(prefs.getString(_key))) {
+    for (final e in decoded) {
       final age = now.difference(e.createdAt);
       if (age > retention) continue; // auto-purge: record only, never the file
       if (!_exists(e)) continue; // orphan: backing file is gone
       alive.add(e.withFileExists(true));
     }
-    if (alive.length != _decode(prefs.getString(_key)).length) {
-      await prefs.setString(_key, jsonEncode(_compact(alive).map(_toJson).toList()));
+    final compacted = _compact(alive);
+    if (alive.length != decoded.length) {
+      await prefs.setString(_key, jsonEncode(compacted.map(_toJson).toList()));
     }
-    return _compact(alive);
+    return compacted;
   }
 
   /// Removes every record (Clear all). Files stay on disk.

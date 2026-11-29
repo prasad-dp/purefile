@@ -71,28 +71,46 @@ Future<(double, double, Uint8List)> pdfxPageRenderer(
   PdfToImagesFormat format,
   int dpi,
 ) async {
-  final doc = await pdfx.PdfDocument.openData(File(inputPath).readAsBytesSync());
+  final doc = await pdfx.PdfDocument.openFile(inputPath);
   try {
-    final page = await doc.getPage(pageNumber);
-    try {
-      final image = await page.render(
-        width: renderWidthPx.toDouble(),
-        height: renderHeightPx.toDouble(),
-        format: format == PdfToImagesFormat.png
-            ? pdfx.PdfPageImageFormat.png
-            : pdfx.PdfPageImageFormat.jpeg,
-        quality: 90,
-        backgroundColor: '#FFFFFF',
-      );
-      if (image == null || image.bytes.isEmpty) {
-        throw CorruptedFile(fileName: _nameOf(inputPath), detail: 'Page render failed');
-      }
-      return (page.width, page.height, Uint8List.fromList(image.bytes));
-    } finally {
-      await page.close();
-    }
+    return await _renderPdfxPage(
+      doc,
+      inputPath,
+      pageNumber,
+      renderWidthPx,
+      renderHeightPx,
+      format,
+    );
   } finally {
     await doc.close();
+  }
+}
+
+Future<(double, double, Uint8List)> _renderPdfxPage(
+  pdfx.PdfDocument doc,
+  String inputPath,
+  int pageNumber,
+  int renderWidthPx,
+  int renderHeightPx,
+  PdfToImagesFormat format,
+) async {
+  final page = await doc.getPage(pageNumber);
+  try {
+    final image = await page.render(
+      width: renderWidthPx.toDouble(),
+      height: renderHeightPx.toDouble(),
+      format: format == PdfToImagesFormat.png
+          ? pdfx.PdfPageImageFormat.png
+          : pdfx.PdfPageImageFormat.jpeg,
+      quality: 90,
+      backgroundColor: '#FFFFFF',
+    );
+    if (image == null || image.bytes.isEmpty) {
+      throw CorruptedFile(fileName: _nameOf(inputPath), detail: 'Page render failed');
+    }
+    return (page.width, page.height, Uint8List.fromList(image.bytes));
+  } finally {
+    await page.close();
   }
 }
 
@@ -132,9 +150,7 @@ Future<PdfToImagesResult> pdfToImagesTask(
     onProgress?.call(0.5, 'Page $pageNo');
 
     final (wPt, hPt) = pageSizes[pageNo - 1];
-    final scale = args.dpi / 72.0;
-    final widthPx = (wPt * scale).round().clamp(1, 4096);
-    final heightPx = (hPt * scale).round().clamp(1, 4096);
+    final (widthPx, heightPx) = _renderDimensions(wPt, hPt, args.dpi);
 
     final (_, _, bytes) = await renderer(args.inputPath, pageNo, widthPx, heightPx, args.format, args.dpi);
     final ext = args.format == PdfToImagesFormat.png ? 'png' : 'jpg';
@@ -150,19 +166,45 @@ Future<PdfToImagesResult> pdfToImagesTask(
   }
 
   final images = <(String, Uint8List)>[];
-  for (var i = 0; i < wanted.length; i++) {
-    if (isCancelled?.call() ?? false) throw const JobCancelled();
-    final pageNo = wanted[i];
-    onProgress?.call(i / wanted.length, 'Page $pageNo');
+  final ext = args.format == PdfToImagesFormat.png ? 'png' : 'jpg';
 
-    final (wPt, hPt) = pageSizes[pageNo - 1];
-    final scale = args.dpi / 72.0;
-    final widthPx = (wPt * scale).round().clamp(1, 4096);
-    final heightPx = (hPt * scale).round().clamp(1, 4096);
+  if (identical(renderer, pdfxPageRenderer)) {
+    final doc = await pdfx.PdfDocument.openFile(args.inputPath);
+    try {
+      for (var i = 0; i < wanted.length; i++) {
+        if (isCancelled?.call() ?? false) throw const JobCancelled();
+        final pageNo = wanted[i];
+        onProgress?.call(i / wanted.length, 'Page $pageNo');
 
-    final (_, _, bytes) = await renderer(args.inputPath, pageNo, widthPx, heightPx, args.format, args.dpi);
-    final ext = args.format == PdfToImagesFormat.png ? 'png' : 'jpg';
-    images.add(('$stem p$pageNo.$ext', bytes));
+        final (wPt, hPt) = pageSizes[pageNo - 1];
+        final (widthPx, heightPx) = _renderDimensions(wPt, hPt, args.dpi);
+
+        final (_, _, bytes) = await _renderPdfxPage(
+          doc,
+          args.inputPath,
+          pageNo,
+          widthPx,
+          heightPx,
+          args.format,
+        );
+        images.add(('$stem p$pageNo.$ext', bytes));
+      }
+    } finally {
+      await doc.close();
+    }
+  } else {
+    for (var i = 0; i < wanted.length; i++) {
+      if (isCancelled?.call() ?? false) throw const JobCancelled();
+      final pageNo = wanted[i];
+      onProgress?.call(i / wanted.length, 'Page $pageNo');
+
+      final (wPt, hPt) = pageSizes[pageNo - 1];
+      final (widthPx, heightPx) = _renderDimensions(wPt, hPt, args.dpi);
+
+      final (_, _, bytes) = await renderer(
+          args.inputPath, pageNo, widthPx, heightPx, args.format, args.dpi);
+      images.add(('$stem p$pageNo.$ext', bytes));
+    }
   }
 
   onProgress?.call(wanted.length / wanted.length, 'Packing zip');
@@ -211,6 +253,23 @@ Future<PdfToImagesResult> pdfToImagesTask(
   } finally {
     probe?.dispose();
   }
+}
+
+/// Computes target pixel dimensions from PDF point size and DPI while
+/// preserving exact aspect ratio and capping the longest side safely against
+/// mobile bitmap OOM (4096px up to 300 DPI, 5400px for Pro Ultra HD > 300 DPI).
+(int, int) _renderDimensions(double wPt, double hPt, int dpi) {
+  final scale = dpi / 72.0;
+  var w = wPt * scale;
+  var h = hPt * scale;
+  final maxSide = dpi > 300 ? 5400.0 : 4096.0;
+  final longest = w > h ? w : h;
+  if (longest > maxSide && longest > 0) {
+    final ratio = maxSide / longest;
+    w *= ratio;
+    h *= ratio;
+  }
+  return (w.round().clamp(1, maxSide.toInt()), h.round().clamp(1, maxSide.toInt()));
 }
 
 String _stemOf(String name) {

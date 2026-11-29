@@ -3,6 +3,7 @@ import 'dart:io';
 import '../constants.dart';
 import '../errors.dart';
 import '../formats.dart';
+import '../monetization/pro_limits.dart';
 
 /// One file accepted into a job.
 final class PickedFile {
@@ -28,14 +29,20 @@ final class PickResult {
 
 /// Per-file validation: exists, non-empty, size limit, magic bytes vs extension.
 /// Never throws — returns the rejection reason instead (edge cases #1–#9).
-Future<PickResult> validatePick(List<String> paths, {Set<PfMagic>? allowedMagic}) async {
+Future<PickResult> validatePick(
+  List<String> paths, {
+  Set<PfMagic>? allowedMagic,
+  bool isPro = false,
+}) async {
   final accepted = <PickedFile>[];
   final rejected = <(String, PureError)>[];
+  final maxBatchFiles = PfProLimits.maxBatchFiles(isPro: isPro);
+  final maxFileBytes = PfProLimits.maxFileBytes(isPro: isPro);
 
-  if (paths.length > PfLimits.maxBatchFiles) {
+  if (paths.length > maxBatchFiles) {
     rejected.add((
       '${paths.length} files',
-      BatchTooLarge(files: paths.length, limit: PfLimits.maxBatchFiles),
+      BatchTooLarge(files: paths.length, limit: maxBatchFiles),
     ));
     return PickResult(accepted: accepted, rejected: rejected);
   }
@@ -53,8 +60,8 @@ Future<PickResult> validatePick(List<String> paths, {Set<PfMagic>? allowedMagic}
         rejected.add((name, CorruptedFile(fileName: name)));
         continue;
       }
-      if (stat.size > PfLimits.maxFileBytes) {
-        rejected.add((name, FileTooLarge(fileName: name, sizeBytes: stat.size, limitBytes: PfLimits.maxFileBytes)));
+      if (stat.size > maxFileBytes) {
+        rejected.add((name, FileTooLarge(fileName: name, sizeBytes: stat.size, limitBytes: maxFileBytes)));
         continue;
       }
       final magic = await sniffFileMagic(path);
@@ -81,16 +88,22 @@ Future<PickResult> validatePick(List<String> paths, {Set<PfMagic>? allowedMagic}
 
 /// Batch-level validation before starting: combined size + free storage.
 /// Throws the matching typed error (edge cases #4, #34).
-void validateBatch(List<PickedFile> files, {required String outputDirectory}) {
+void validateBatch(
+  List<PickedFile> files, {
+  required String outputDirectory,
+  bool isPro = false,
+}) {
   if (files.isEmpty) {
     throw const UnsupportedFormat(fileName: 'Nothing selected', expected: 'at least one file');
   }
-  if (files.length > PfLimits.maxBatchFiles) {
-    throw BatchTooLarge(files: files.length, limit: PfLimits.maxBatchFiles);
+  final maxBatchFiles = PfProLimits.maxBatchFiles(isPro: isPro);
+  final maxBatchBytes = PfProLimits.maxBatchBytes(isPro: isPro);
+  if (files.length > maxBatchFiles) {
+    throw BatchTooLarge(files: files.length, limit: maxBatchFiles);
   }
   final totalBytes = files.fold<int>(0, (sum, f) => sum + f.sizeBytes);
-  if (totalBytes > PfLimits.maxBatchBytes) {
-    throw BatchTooHeavy(totalBytes: totalBytes, limitBytes: PfLimits.maxBatchBytes);
+  if (totalBytes > maxBatchBytes) {
+    throw BatchTooHeavy(totalBytes: totalBytes, limitBytes: maxBatchBytes);
   }
   final needed = (totalBytes * PfLimits.minFreeStorageFactor).round();
   final free = freeDiskBytes(outputDirectory);

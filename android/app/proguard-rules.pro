@@ -48,14 +48,14 @@
 -dontwarn javax.xml.**
 -dontwarn org.w3c.dom.**
 
-# JNI, annotations and native methods
--keepattributes *Annotation*
--keepattributes Signature
--keepattributes Exceptions
+# JNI, annotations, native methods & clean stack trace deobfuscation
+-keepattributes *Annotation*,Signature,Exceptions,SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 -keepclassmembers class * {
     native <methods>;
 }
 -dontwarn javax.annotation.**
+-dontwarn com.google.errorprone.annotations.**
 
 # Application Host
 -keep class com.purefile.toolbox.** { *; }
@@ -85,8 +85,21 @@
 # Google ML Kit Commons
 -keep class com.google_mlkit_commons.** { *; }
 
-# Google Mobile Ads (AdMob)
+# Google Mobile Ads (AdMob) & User Messaging Platform (UMP)
 -keep class com.google.android.gms.ads.** { *; }
 -dontwarn com.google.android.gms.ads.**
+-keep class com.google.android.ump.** { *; }
+-dontwarn com.google.android.ump.**
 
+# Tink Crypto (used by flutter_secure_storage / EncryptedSharedPreferences)
+-keep class com.google.crypto.tink.** { *; }
+-dontwarn com.google.crypto.tink.**
 
+# Connectivity Plus
+-keep class dev.fluttercommunity.plus.connectivity.** { *; }
+-dontwarn dev.fluttercommunity.plus.connectivity.**
+
+# Google Play In-App Review
+-keep class com.google.android.play.core.review.** { *; }
+-keep class dev.britannio.in_app_review.** { *; }
+-dontwarn com.google.android.play.core.review.**

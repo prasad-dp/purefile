@@ -82,7 +82,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       }
       if (_filter == 'scan') return e.toolId == 'scan';
       if (_filter == 'zip') {
-        return e.fileName.toLowerCase().endsWith('.zip') || e.toolId == 'zip';
+        return e.fileName.toLowerCase().endsWith('.zip') ||
+            e.toolId == 'zip' ||
+            e.toolId == 'zip_create' ||
+            e.toolId == 'zip_extract';
       }
       return true;
     }).toList();
@@ -122,8 +125,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           final n = e.fileName.toLowerCase();
                           return n.endsWith('.jpg') || n.endsWith('.jpeg') || n.endsWith('.png') || n.endsWith('.webp');
                         }).length})'),
-                        if (allEntries.any((e) => e.fileName.toLowerCase().endsWith('.zip') || e.toolId == 'zip'))
-                          ('zip', 'ZIP (${allEntries.where((e) => e.fileName.toLowerCase().endsWith('.zip') || e.toolId == 'zip').length})'),
+                        if (allEntries.any((e) => e.fileName.toLowerCase().endsWith('.zip') || e.toolId == 'zip' || e.toolId == 'zip_create' || e.toolId == 'zip_extract'))
+                          ('zip', 'ZIP (${allEntries.where((e) => e.fileName.toLowerCase().endsWith('.zip') || e.toolId == 'zip' || e.toolId == 'zip_create' || e.toolId == 'zip_extract').length})'),
                       ])
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
@@ -245,16 +248,17 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                                           }
                                         },
                                         itemBuilder: (context) => [
-                                          const PopupMenuItem(
-                                            value: _HistoryItemAction.saveAs,
-                                            child: Row(
-                                              children: [
-                                                Icon(Icons.download_rounded, size: 18),
-                                                SizedBox(width: 8),
-                                                Text('Save to Device'),
-                                              ],
+                                          if (!e.isDirectory)
+                                            const PopupMenuItem(
+                                              value: _HistoryItemAction.saveAs,
+                                              child: Row(
+                                                children: [
+                                                  Icon(Icons.download_rounded, size: 18),
+                                                  SizedBox(width: 8),
+                                                  Text('Save to Device'),
+                                                ],
+                                              ),
                                             ),
-                                          ),
                                           const PopupMenuItem(
                                             value: _HistoryItemAction.rename,
                                             child: Row(
@@ -271,7 +275,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                                   ),
                                   onTap: () {
                                     PfHaptics.tap();
-                                    OpenFilex.open(e.path);
+                                    _openEntry(e);
                                   },
                                 ),
                               ),
@@ -286,12 +290,31 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
   }
 
+  Future<void> _openEntry(HistoryEntry e) async {
+    final result = await OpenFilex.open(e.path);
+    if (!mounted || result.type == ResultType.done) return;
+    final msg = result.type == ResultType.noAppToOpen
+        ? 'No app installed to open ${e.fileName}'
+        : (result.message.isNotEmpty
+            ? result.message
+            : 'Could not open ${e.fileName}');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   Future<void> _saveToDevice(HistoryEntry e) async {
     final file = File(e.path);
     if (!file.existsSync()) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('File not found')),
+        const SnackBar(
+          content: Text('File not found'),
+          behavior: SnackBarBehavior.floating,
+        ),
       );
       return;
     }
@@ -304,19 +327,32 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         bytes: bytes,
       );
       if (savePath != null) {
-        final targetFile = File(savePath);
-        if (!targetFile.existsSync() || targetFile.lengthSync() == 0) {
-          await file.copy(savePath);
+        // On Android SAF, FilePicker.saveFile already writes [bytes] to the
+        // returned content:// URI; only copy directly for filesystem paths.
+        if (!savePath.startsWith('content://')) {
+          final targetFile = File(savePath);
+          if (!targetFile.existsSync() || targetFile.lengthSync() == 0) {
+            await file.copy(savePath);
+          }
         }
+        final savedLabel = savePath.startsWith('content://')
+            ? e.fileName
+            : savePath.split(Platform.pathSeparator).last;
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Saved: ${savePath.split(Platform.pathSeparator).last}')),
+          SnackBar(
+            content: Text('Saved: $savedLabel'),
+            behavior: SnackBarBehavior.floating,
+          ),
         );
       }
     } catch (err) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Save error: $err')),
+        SnackBar(
+          content: Text('Save error: $err'),
+          behavior: SnackBarBehavior.floating,
+        ),
       );
     }
   }
@@ -325,62 +361,71 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final controller = TextEditingController(text: e.fileName);
     final formKey = GlobalKey<FormState>();
 
-    final newName = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Rename File'),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: controller,
-            autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'New name',
-              hintText: 'Enter new file name',
+    final String? newName;
+    try {
+      newName = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Rename File'),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'New name',
+                hintText: 'Enter new file name',
+              ),
+              validator: (val) {
+                if (val == null || val.trim().isEmpty) return 'Name cannot be empty';
+                if (RegExp(r'[\\/:*?"<>|\x00-\x1f]').hasMatch(val)) {
+                  return 'Invalid characters in name';
+                }
+                return null;
+              },
             ),
-            validator: (val) {
-              if (val == null || val.trim().isEmpty) return 'Name cannot be empty';
-              if (RegExp(r'[\\/:*?"<>|\x00-\x1f]').hasMatch(val)) {
-                return 'Invalid characters in name';
-              }
-              return null;
-            },
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState?.validate() ?? false) {
+                  Navigator.of(ctx).pop(controller.text.trim());
+                }
+              },
+              child: const Text('Rename'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState?.validate() ?? false) {
-                Navigator.of(ctx).pop(controller.text.trim());
-              }
-            },
-            child: const Text('Rename'),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      controller.dispose();
+    }
 
     if (newName != null && newName.trim().isNotEmpty && newName.trim() != e.fileName) {
       final cleanName = newName.trim();
-      final oldFile = File(e.path);
-      if (!oldFile.existsSync()) return;
+      final FileSystemEntity oldEntity =
+          e.isDirectory ? Directory(e.path) : File(e.path);
+      if (!oldEntity.existsSync()) return;
 
-      final dir = oldFile.parent.path;
+      final dir = oldEntity.parent.path;
       final uniquePath = uniqueDestination(dir, cleanName);
       try {
-        final renamedFile = await oldFile.rename(uniquePath);
-        final actualNewName = renamedFile.path.split(Platform.pathSeparator).last;
-        await ref.read(historyProvider).record(HistoryEntry(
-              path: renamedFile.path,
-              fileName: actualNewName,
-              toolId: e.toolId,
-              sizeBytes: e.sizeBytes,
-              createdAt: e.createdAt,
-            ));
+        final renamed = await oldEntity.rename(uniquePath);
+        final actualNewName = renamed.path.split(Platform.pathSeparator).last;
+        final history = ref.read(historyProvider);
+        await history.remove(e.path);
+        await history.record(HistoryEntry(
+          path: renamed.path,
+          fileName: actualNewName,
+          toolId: e.toolId,
+          sizeBytes: e.sizeBytes,
+          createdAt: e.createdAt,
+          isDirectory: e.isDirectory,
+        ));
         await _reload();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -409,7 +454,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     if (e.isDirectory) return Icons.folder_zip_outlined;
     final n = e.fileName.toLowerCase();
     if (n.endsWith('.pdf')) return Icons.picture_as_pdf_outlined;
-    if (n.endsWith('.png') || n.endsWith('.jpg') || n.endsWith('.webp')) {
+    if (n.endsWith('.png') ||
+        n.endsWith('.jpg') ||
+        n.endsWith('.jpeg') ||
+        n.endsWith('.webp')) {
       return Icons.image_outlined;
     }
     if (n.endsWith('.zip')) return Icons.folder_zip_outlined;

@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:purefile/core/errors.dart';
 import 'package:purefile/core/jobs/job_controller.dart';
+import 'package:purefile/core/pdf/pdf_to_images_service.dart';
 import 'package:purefile/core/tools.dart';
 import 'package:purefile/features/tools/tool_flow_screen.dart';
 import 'package:purefile/l10n/generated/app_localizations.dart';
@@ -113,6 +115,45 @@ void main() {
           reason: 'entering a tool must reset the shared flow state');
       // The fresh Idle stage shows the pick CTA — not a stale selection.
       expect(find.text('Pick files'), findsOneWidget);
+    });
+  });
+
+  group('options and lifecycle regressions', () {
+    test('PdfToImagesOptionsState.withDpi preserves format and controller', () {
+      final initial = PdfToImagesOptionsState(
+        format: PdfToImagesFormat.jpeg,
+        dpi: 150,
+      );
+      initial.pagesController.text = '1,3';
+
+      final updated = initial.withDpi(250);
+      expect(updated.format, PdfToImagesFormat.jpeg,
+          reason: 'withDpi must not reset format back to PNG');
+      expect(updated.dpi, 250);
+      expect(identical(updated.pagesController, initial.pagesController), isTrue,
+          reason: 'withDpi must reuse pagesController to preserve input and avoid leaks');
+      expect(updated.pages, [1, 3]);
+    });
+
+    test('start() transitions to JobError when pre-spawn PureError is thrown',
+        () async {
+      final c = container();
+      final controller = c.read(jobFlowProvider.notifier);
+      await controller.selectFiles([pdfPath]);
+      expect(c.read(jobFlowProvider), isA<JobReady>());
+
+      await controller.start(
+        toolId: 'pdf_compress',
+        makeArgs: (_) => throw BatchTooHeavy(
+          totalBytes: 500 * 1024 * 1024,
+          limitBytes: 250 * 1024 * 1024,
+        ),
+      );
+
+      final state = c.read(jobFlowProvider);
+      expect(state, isA<JobError>(),
+          reason: 'pre-spawn PureError must surface as JobError, not hang in JobReady');
+      expect((state as JobError).error, isA<BatchTooHeavy>());
     });
   });
 }

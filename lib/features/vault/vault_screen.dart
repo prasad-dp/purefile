@@ -36,6 +36,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen>
     // session must exist before any phase call. Gate stays default (device).
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final docs = await appDocumentsPath();
+      if (!mounted) return;
       ref.read(vaultSessionProvider.notifier).attach(
             rootDir:
                 '$docs${Platform.pathSeparator}vault',
@@ -128,29 +129,34 @@ class _VaultScreenState extends ConsumerState<VaultScreen>
   Future<void> _confirmDestroy(BuildContext context, WidgetRef ref) async {
     final loc = AppLocalizations.of(context)!;
     final controller = TextEditingController();
-    final secret = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(loc.vaultDestroy),
-        content: TextField(
-          controller: controller,
-          obscureText: true,
-          decoration: InputDecoration(
-            labelText: loc.vaultSecretLabel,
+    final String? secret;
+    try {
+      secret = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(loc.vaultDestroy),
+          content: TextField(
+            controller: controller,
+            obscureText: true,
+            decoration: InputDecoration(
+              labelText: loc.vaultSecretLabel,
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(loc.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(controller.text),
+              child: Text(loc.vaultDestroy),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(loc.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: Text(loc.vaultDestroy),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      controller.dispose();
+    }
     if (secret == null || secret.isEmpty || !mounted) return;
     await ref.read(vaultSessionProvider.notifier).reset(secret);
   }
@@ -266,7 +272,7 @@ class _UnlockedViewState extends ConsumerState<_UnlockedView> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
     await ref.read(vaultSessionProvider.notifier).remove(item.id);
   }
 

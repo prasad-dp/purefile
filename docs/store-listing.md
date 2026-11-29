@@ -59,27 +59,20 @@ app stored — and that it uploaded nothing.
 pdf compress, merge pdf, split pdf, image converter, zip, document scanner,
 ocr, sign pdf, private vault, offline tools, file manager, privacy
 
-## Privacy policy (short-form, no URL needed)
-PureFile processes all files entirely on your device. It has no internet
-permission and cannot transmit data. Files you create stay in the app's
-outputs folder; history entries expire after 7 days and can be cleared at any
-time; crash logs are stored locally and never sent anywhere automatically.
+## Privacy policy (short-form)
+PureFile processes all files (PDFs, images, ZIPs, scans, OCR, signatures, and Private Vault items) 100% locally on your device — your files are never uploaded to any server. Free users see Google AdMob ads, and optional upgrades are processed through Google Play Billing; upgrading to PureFile Pro removes all ads completely. Crash logs and 7-day output history stay local on your device and can be cleared anytime from Settings.
 
 ## Data safety form (Play Store)
-- Does your app collect or share any of the required user data types? **No.**
-- Is all of the user data your app collects encrypted in transit? **N/A — the
-  app has no network access.**
-- Do you provide a way for users to request that their data is deleted? **N/A
-  — the app has no server-side data.** Users can delete everything from
-  Settings → Privacy dashboard.
+- **User files / documents / photos:** Not collected or shared — processed 100% on-device.
+- **Google AdMob SDK (free tier):** Declare **Device or other IDs** (Advertising ID), **App interactions**, and **Diagnostics** as collected/shared by third-party advertising SDK (Google Mobile Ads), encrypted in transit.
+- **Google Play Billing (Pro upgrade):** Declare **Purchase history** (handled by Google Play).
+- **Privacy Policy URL:** Required by Play Console whenever AdMob / Advertising ID is declared — host the privacy policy on a public HTTPS URL and link it in Play Console.
 
 ## Notes for the release engineer
-- Version: keep `version` in pubspec.yaml in sync with the about string in
-  `lib/l10n/app_en.arb` (`aboutBody`).
-- Signing: `android/key.properties` + `android/app/pf-release.keystore` are
-  gitignored. **Losing the keystore loses the ability to update the listing —
-  back it up (password manager / secure offline copy).**
-- Build: `flutter build appbundle --release` →
-  `build/app/outputs/bundle/release/app-release.aab`.
-- Checklist before tagging a release: see the hardening matrix (F18) in
-  docs/plan.md.
+- Version: keep `version` in `pubspec.yaml` in sync with `aboutBody` in `lib/l10n/app_en.arb`.
+- Signing: `android/key.properties` + `android/app/pf-release.keystore` are gitignored. **Losing the keystore loses the ability to update the listing — back it up securely.**
+- Play Store Release Build (AAB + R8 + Dart obfuscation + symbols):
+  `flutter build appbundle --release --obfuscate --split-debug-info=build/app/outputs/symbols`
+  Upload `build/app/outputs/bundle/release/app-release.aab` to Play Console, and archive `build/app/outputs/symbols/` + `build/app/outputs/mapping/release/mapping.txt` for crash deobfuscation.
+- Play Console Advertising ID declaration: mark **Yes** (used by Google Mobile Ads SDK for advertising/marketing).
+- Checklist before tagging a release: see the hardening matrix (F18) in `docs/plan.md`.

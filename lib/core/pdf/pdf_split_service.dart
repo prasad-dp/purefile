@@ -72,22 +72,33 @@ Future<SplitResult> pdfSplitTask(
   final name = args.inputPath.split(Platform.pathSeparator).last;
 
   final List<(int, int)> pieces;
-  int pageCount;
+  final pieceFiles = <(String, Uint8List)>[];
+  final stem = _stemOf(name);
+  PdfDocument? doc;
   try {
     final bytes = File(args.inputPath).readAsBytesSync();
-    final doc = PdfDocument(inputBytes: bytes, password: args.password);
-    try {
-      pageCount = doc.pages.count;
-      if (pageCount == 0) {
-        throw CorruptedFile(fileName: name, detail: 'This PDF has no pages');
-      }
-      pieces = switch (args.mode) {
-        SplitMode.everyN => _everyNPieces(pageCount, args.interval, name),
-        SplitMode.ranges => _rangePieces(args.ranges, pageCount, name),
-        SplitMode.extract => _extractPieces(args.selection, pageCount, name),
-      };
-    } finally {
-      doc.dispose();
+    doc = PdfDocument(inputBytes: bytes, password: args.password);
+    final pageCount = doc.pages.count;
+    if (pageCount == 0) {
+      throw CorruptedFile(fileName: name, detail: 'This PDF has no pages');
+    }
+    pieces = switch (args.mode) {
+      SplitMode.everyN => _everyNPieces(pageCount, args.interval, name),
+      SplitMode.ranges => _rangePieces(args.ranges, pageCount, name),
+      SplitMode.extract => _extractPieces(args.selection, pageCount, name),
+    };
+
+    // Build every piece from the already-opened document, reporting progress
+    // per piece and honoring cancel.
+    for (var i = 0; i < pieces.length; i++) {
+      if (isCancelled?.call() ?? false) throw const JobCancelled();
+      final (start, end) = pieces[i];
+      final label = start == end ? 'Page $start' : 'Pages $start-$end';
+      onProgress?.call((i + 1) / (pieces.length + 1), label);
+      pieceFiles.add((
+        '$stem${_pieceSuffix(start, end)}.pdf',
+        _extractPiece(doc, start, end),
+      ));
     }
   } on PureError {
     rethrow;
@@ -101,27 +112,8 @@ Future<SplitResult> pdfSplitTask(
       throw const WrongPassword();
     }
     throw CorruptedFile(fileName: name, detail: 'The PDF structure is damaged');
-  }
-
-  // Build every piece, reporting progress per piece and honoring cancel.
-  final pieceFiles = <(String, Uint8List)>[];
-  final stem = _stemOf(name);
-  for (var i = 0; i < pieces.length; i++) {
-    if (isCancelled?.call() ?? false) throw const JobCancelled();
-    final (start, end) = pieces[i];
-    final label = start == end ? 'Page $start' : 'Pages $start-$end';
-    onProgress?.call((i + 1) / (pieces.length + 1), label);
-
-    final bytes = File(args.inputPath).readAsBytesSync();
-    final doc = PdfDocument(inputBytes: bytes, password: args.password);
-    try {
-      pieceFiles.add((
-        '$stem${_pieceSuffix(start, end)}.pdf',
-        _extractPiece(doc, start, end),
-      ));
-    } finally {
-      doc.dispose();
-    }
+  } finally {
+    doc?.dispose();
   }
 
   if (pieceFiles.length == 1) {

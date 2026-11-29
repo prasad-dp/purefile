@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart' show MissingPluginException;
@@ -13,6 +14,7 @@ import '../formats.dart' show PfMagic;
 // Aliased: this file's flow-state classes (JobDone etc.) must not shadow the
 // generic JobEvent types from the isolate runner.
 import '../isolate_runner.dart' as runner;
+import '../monetization/monetization_providers.dart';
 import '../pdf/pdf_compress_service.dart';
 import '../pdf/pdf_merge_service.dart';
 import '../pdf/pdf_split_service.dart';
@@ -88,26 +90,21 @@ final class PdfToImagesOptionsState {
         _dpi = dpi ?? 200,
         pagesController = TextEditingController();
 
+  PdfToImagesOptionsState._(this.format, this._dpi, this.pagesController);
+
   final PdfToImagesFormat format;
-  int _dpi;
+  final int _dpi;
   int get dpi => _dpi;
   final TextEditingController pagesController;
 
   /// Empty text = every page (the service clamps to real pages).
   List<int> get pages => parsePageSelection(pagesController.text);
 
-  PdfToImagesOptionsState withFormat(PdfToImagesFormat newFormat) {
-    final next = PdfToImagesOptionsState(format: newFormat, dpi: _dpi)
-      ..pagesController.text = pagesController.text;
-    return next;
-  }
+  PdfToImagesOptionsState withFormat(PdfToImagesFormat newFormat) =>
+      PdfToImagesOptionsState._(newFormat, _dpi, pagesController);
 
-  PdfToImagesOptionsState withDpi(int newDpi) {
-    final next = PdfToImagesOptionsState()
-      ..pagesController.text = pagesController.text
-      .._dpi = newDpi.clamp(72, 300);
-    return next;
-  }
+  PdfToImagesOptionsState withDpi(int newDpi, {int maxDpi = 600}) =>
+      PdfToImagesOptionsState._(format, newDpi.clamp(72, maxDpi), pagesController);
 }
 
 List<int> parsePageSelection(String text) => [
@@ -227,13 +224,33 @@ typedef ToolArgsBuilder = Object? Function(String outputDir);
 /// pick → validate → isolate run (progress/cancel/timeout) → result.
 class JobFlowController extends Notifier<JobFlowState> {
   runner.JobHandle<Object?>? _handle;
+  StreamSubscription<runner.JobEvent<Object?>>? _eventsSub;
   String? _outputDir;
 
   /// Tool id of the current job, recorded into history on success (F10).
   String? _runningToolId;
 
+  /// Last raw selection so upgrading to Pro or unlocking a 1-job rewarded pass
+  /// can immediately re-validate oversized files/batches without re-picking.
+  List<String>? _lastPickedPaths;
+  Set<PfMagic>? _lastAllowedMagic;
+  int? _lastMaxFiles;
+
+  /// True when the job that just finished used a one-time rewarded Pro pass,
+  /// so the completion screen skips stacking an interstitial ad on top.
+  bool _consumedRewardedPassOnLastJob = false;
+  bool get consumedRewardedPassOnLastJob => _consumedRewardedPassOnLastJob;
+
   @override
-  JobFlowState build() => const JobIdle();
+  JobFlowState build() {
+    ref.onDispose(() {
+      _eventsSub?.cancel();
+      _eventsSub = null;
+      _handle?.cancel();
+      _handle = null;
+    });
+    return const JobIdle();
+  }
 
   Future<String> _ensureOutputDir() async {
     final docs = await appDocumentsPath();
@@ -254,7 +271,15 @@ class JobFlowController extends Notifier<JobFlowState> {
     Set<PfMagic>? allowedMagic,
     int? maxFiles,
   }) async {
-    final result = await validatePick(paths, allowedMagic: allowedMagic);
+    _lastPickedPaths = List<String>.from(paths);
+    _lastAllowedMagic = allowedMagic;
+    _lastMaxFiles = maxFiles;
+    final hasProLimits = ref.read(hasProLimitsProvider);
+    final result = await validatePick(
+      paths,
+      allowedMagic: allowedMagic,
+      isPro: hasProLimits,
+    );
     if (result.accepted.isEmpty && result.rejected.isNotEmpty) {
       state = JobError(result.rejected.first.$2);
       return;
@@ -287,7 +312,19 @@ class JobFlowController extends Notifier<JobFlowState> {
       return;
     }
 
-    final result = await validatePick(paths, allowedMagic: allowedMagic);
+    _lastPickedPaths = [
+      for (final f in current.files) f.path,
+      ...paths,
+    ];
+    _lastAllowedMagic = allowedMagic;
+    _lastMaxFiles = maxFiles;
+
+    final hasProLimits = ref.read(hasProLimitsProvider);
+    final result = await validatePick(
+      paths,
+      allowedMagic: allowedMagic,
+      isPro: hasProLimits,
+    );
     if (result.accepted.isEmpty && result.rejected.isNotEmpty) {
       // Nothing valid among the new picks — surface why, keep the selection.
       state = JobReady(
@@ -317,6 +354,22 @@ class JobFlowController extends Notifier<JobFlowState> {
     state = JobReady(files: kept, rejections: rejected);
   }
 
+  /// Re-validates the most recent user selection after Pro limits are unlocked
+  /// (via Pro purchase or a 1-job rewarded ad pass) so the user doesn't have to
+  /// re-pick their files.
+  Future<void> revalidateLastSelection() async {
+    final paths = _lastPickedPaths;
+    if (paths == null || paths.isEmpty) {
+      state = const JobIdle();
+      return;
+    }
+    await selectFiles(
+      paths,
+      allowedMagic: _lastAllowedMagic,
+      maxFiles: _lastMaxFiles,
+    );
+  }
+
   /// Reorders the picked files (merge tool — F10). No-op unless ready.
   /// [newIndex] is already adjusted for the removed item (onReorderItem).
   void reorder(int oldIndex, int newIndex) {
@@ -341,10 +394,18 @@ class JobFlowController extends Notifier<JobFlowState> {
     final current = state;
     if (current is! JobReady) return;
     _runningToolId = toolId;
+    _consumedRewardedPassOnLastJob = false;
+    final usedRewardedPass =
+        !ref.read(isProProvider) && ref.read(rewardedProPassProvider);
     String? outputDir;
     try {
       outputDir = await _ensureOutputDir();
-      validateBatch(current.files, outputDirectory: outputDir);
+      final hasProLimits = ref.read(hasProLimitsProvider);
+      validateBatch(
+        current.files,
+        outputDirectory: outputDir,
+        isPro: hasProLimits,
+      );
 
       final args = makeArgs?.call(outputDir) ??
           CopyThroughArgs(
@@ -355,32 +416,44 @@ class JobFlowController extends Notifier<JobFlowState> {
           );
 
       state = const JobRunning(fraction: 0);
-      _handle = runner.runJob<Object?>(
+      await _eventsSub?.cancel();
+      final handle = runner.runJob<Object?>(
         entry: runToolTask,
         args: args,
       );
+      _handle = handle;
 
-      _handle!.events.listen((event) {
+      _eventsSub = handle.events.listen((event) {
+        if (!identical(_handle, handle)) return;
         switch (event) {
           case runner.JobProgress<Object?>(:final fraction, :final label):
             state = JobRunning(fraction: fraction, label: label);
           case runner.JobDone<Object?>(:final result):
             final outputs = _toOutputs(result);
+            if (usedRewardedPass) {
+              _consumedRewardedPassOnLastJob = true;
+              ref.read(rewardedProPassProvider.notifier).state = false;
+            }
+            _lastPickedPaths = null;
             state = JobDone(outputs: outputs, result: result);
             _recordHistory(outputs);
           case runner.JobFailed<Object?>(:final error):
             // A cancel triggers a JobFailed(JobCancelled) event too — keep
             // the clean Idle state set by cancel() instead of surfacing it.
-            if (!(_handle?.isCancelled ?? false)) state = JobError(error);
+            if (!handle.isCancelled) state = JobError(error);
         }
       });
 
-      await _handle!.future;
+      await handle.future;
     } on JobCancelled {
-      state = const JobIdle();
+      if (_handle == null || (_handle?.isCancelled ?? false)) {
+        state = const JobIdle();
+      }
       if (outputDir != null) cleanupTempFiles(outputDir);
-    } on PureError {
-      // State already set by the event stream.
+    } on PureError catch (e) {
+      // Pre-isolate validation errors (e.g. BatchTooHeavy, InsufficientStorage)
+      // happen before any event stream exists, so surface them here too.
+      if (state is! JobError) state = JobError(e);
       if (outputDir != null) cleanupTempFiles(outputDir);
     } catch (e) {
       // Non-typed failures (e.g. a platform-channel hiccup while resolving
@@ -610,8 +683,19 @@ class JobFlowController extends Notifier<JobFlowState> {
   }
 
   void reset() {
+    _eventsSub?.cancel();
+    _eventsSub = null;
+    final active = _handle;
     _handle = null;
+    if (active != null && !active.isCancelled) {
+      active.cancel();
+      if (_outputDir != null) cleanupTempFiles(_outputDir!);
+    }
     _runningToolId = null;
+    _lastPickedPaths = null;
+    _lastAllowedMagic = null;
+    _lastMaxFiles = null;
+    _consumedRewardedPassOnLastJob = false;
     state = const JobIdle();
   }
 }

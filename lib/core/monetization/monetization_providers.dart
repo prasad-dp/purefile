@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'billing_service.dart';
 
@@ -11,7 +13,7 @@ final billingServiceProvider = Provider<BillingService>((ref) {
 /// Pro entitlement state notifier.
 class ProNotifier extends StateNotifier<bool> {
   ProNotifier(this._billingService) : super(_billingService.isPro) {
-    _billingService.proStatusStream.listen((status) {
+    _sub = _billingService.proStatusStream.listen((status) {
       if (mounted) {
         state = status;
       }
@@ -19,6 +21,7 @@ class ProNotifier extends StateNotifier<bool> {
   }
 
   final BillingService _billingService;
+  StreamSubscription<bool>? _sub;
 
   Future<void> toggleForTesting() async {
     final next = !state;
@@ -30,10 +33,29 @@ class ProNotifier extends StateNotifier<bool> {
     await _billingService.setProStatus(isPro);
     state = isPro;
   }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _sub = null;
+    super.dispose();
+  }
 }
 
 /// Reactive provider tracking whether the current user is PureFile Pro.
 final isProProvider = StateNotifierProvider<ProNotifier, bool>((ref) {
   final billing = ref.watch(billingServiceProvider);
   return ProNotifier(billing);
+});
+
+/// Temporary one-job Pro limits pass earned by opting into a Rewarded Video Ad.
+/// Consumed automatically when the next tool job finishes. Does NOT alter paid
+/// Pro status or disable passive ads permanently.
+final rewardedProPassProvider = StateProvider<bool>((ref) => false);
+
+/// Effective Pro limits entitlement: true for paid Pro users OR when a
+/// one-job rewarded pass is active (unlocks 500 MB files, 100-file batches,
+/// 1 GB ZIP extraction, and Ultra HD 600 DPI).
+final hasProLimitsProvider = Provider<bool>((ref) {
+  return ref.watch(isProProvider) || ref.watch(rewardedProPassProvider);
 });

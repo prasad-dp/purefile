@@ -149,5 +149,40 @@ void main() {
         returnsNormally,
       );
     });
+
+    test('Pro tier unlocks 500 MB combined batch and 100-file batches', () {
+      final heavyBatch = List.generate(
+        3,
+        (i) => PickedFile(
+          path: 'p$i',
+          name: 'p$i.pdf',
+          sizeBytes: 40 * 1024 * 1024,
+          magic: PfMagic.pdf,
+        ),
+      );
+      expect(
+        () => validateBatch(heavyBatch, outputDirectory: temp.path, isPro: true),
+        returnsNormally,
+      );
+
+      final bigCountBatch = List.generate(
+        50,
+        (i) => PickedFile(
+            path: 'p$i', name: 'p$i.pdf', sizeBytes: 1024, magic: PfMagic.pdf),
+      );
+      expect(
+        () => validateBatch(bigCountBatch, outputDirectory: temp.path, isPro: true),
+        returnsNormally,
+      );
+    });
+
+    test('Pro tier accepts >50 MB single file in validatePick', () async {
+      final big = Uint8List.fromList(
+        ['%PDF-1.4\n'.codeUnits, List.filled(51 * 1024 * 1024, 0x20)].expand((x) => x).toList(),
+      );
+      final result = await validatePick([write('pro_big.pdf', big)], isPro: true);
+      expect(result.accepted, hasLength(1));
+      expect(result.rejected, isEmpty);
+    });
   });
 }

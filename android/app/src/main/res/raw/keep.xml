@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools"
     tools:shrinkMode="safe"
-    tools:keep="@style/*,@color/*,@drawable/*,@mipmap/*" />
+    tools:keep="@style/*,@color/*,@drawable/*,@mipmap/*,@layout/gnt_*" />

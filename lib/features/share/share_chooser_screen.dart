@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/monetization/monetization_providers.dart';
 import '../../core/share_intake/share_intake.dart';
 import '../../core/tools.dart';
 import '../../l10n/generated/app_localizations.dart';
@@ -34,13 +35,17 @@ class _ShareChooserScreenState extends ConsumerState<ShareChooserScreen> {
     if (pending.isNotEmpty) {
       // Same validation the tool flow itself applies — the chooser never
       // offers a tool that would reject these files.
-      eligible = await eligibleToolIds(
+      final registeredIds = {for (final t in kPfTools) t.id};
+      final hasProLimits = ref.read(hasProLimitsProvider);
+      final rawEligible = await eligibleToolIds(
         pending,
+        isPro: hasProLimits,
         specFor: (toolId) {
           final spec = toolUiSpec(toolId);
           return (allowedMagic: spec.allowedMagic, maxFiles: spec.maxFiles);
         },
       );
+      eligible = rawEligible.where(registeredIds.contains).toList();
     }
     if (mounted) {
       setState(() {
@@ -51,13 +56,16 @@ class _ShareChooserScreenState extends ConsumerState<ShareChooserScreen> {
   }
 
   void _openTool(String toolId) {
-    final paths = ref.read(shareIntakeProvider.notifier).consume();
+    final paths = ref.read(shareIntakeProvider);
     if (paths.isEmpty || !mounted) return;
     final tool = kPfTools.firstWhere(
       (t) => t.id == toolId,
       orElse: () => kPfTools.first,
     );
-    context.push(tool.route);
+    // Keep shareIntakeProvider pending so ToolFlowScreen._intakeShared()
+    // consumes and validates the shared files on entry, and replace /share so
+    // Back does not return to a stale empty chooser.
+    context.pushReplacement(tool.route);
   }
 
   void _dismiss() {
@@ -67,6 +75,12 @@ class _ShareChooserScreenState extends ConsumerState<ShareChooserScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(shareIntakeProvider, (prev, next) {
+      if (next.isNotEmpty && next != _paths) {
+        _evaluate();
+      }
+    });
+
     final loc = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final paths = _paths;

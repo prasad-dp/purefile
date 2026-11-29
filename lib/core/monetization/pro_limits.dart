@@ -1,4 +1,5 @@
 import '../constants.dart';
+import '../errors.dart';
 
 /// Dynamic limits for PureFile based on user's Pro status.
 ///
@@ -28,4 +29,54 @@ abstract final class PfProLimits {
   /// Maximum number of saved signatures in Signature Studio library.
   static int maxSavedSignatures({required bool isPro}) =>
       isPro ? 999 : 1;
+
+  /// Returns true when [error] is a free-tier limit error that Pro (or a
+  /// one-job rewarded pass) can actually unlock — never promising an upgrade
+  /// for files/batches/zip bombs that also exceed Pro's own safety ceilings.
+  static bool isProUnlockableError(PureError error) => switch (error) {
+        FileTooLarge(:final sizeBytes, :final limitBytes) =>
+          limitBytes < maxFileBytes(isPro: true) &&
+              sizeBytes <= maxFileBytes(isPro: true),
+        BatchTooLarge(:final files, :final limit) =>
+          limit < maxBatchFiles(isPro: true) &&
+              files <= maxBatchFiles(isPro: true),
+        BatchTooHeavy(:final totalBytes, :final limitBytes) =>
+          limitBytes < maxBatchBytes(isPro: true) &&
+              totalBytes <= maxBatchBytes(isPro: true),
+        ZipBombDetected(:final declaredBytes) =>
+          declaredBytes > maxExtractedBytes(isPro: false) &&
+              declaredBytes <= maxExtractedBytes(isPro: true),
+        _ => false,
+      };
+
+  /// Contextual headline and description explaining what unlocking Pro grants
+  /// for a specific limit error.
+  static ({String title, String subtitle}) upgradeCopyFor(PureError error) =>
+      switch (error) {
+        FileTooLarge() => (
+            title: 'Need larger files up to 500 MB?',
+            subtitle:
+                'Unlock Pro for 500 MB files, 100-file batches, and zero ads — or unlock this job once.',
+          ),
+        BatchTooLarge() => (
+            title: 'Need up to 100 files per batch?',
+            subtitle:
+                'Unlock Pro for 100-file batches, 500 MB jobs, and zero ads — or unlock this job once.',
+          ),
+        BatchTooHeavy() => (
+            title: 'Need combined batches up to 500 MB?',
+            subtitle:
+                'Unlock Pro for 500 MB jobs, 100-file batches, and zero ads — or unlock this job once.',
+          ),
+        ZipBombDetected() => (
+            title: 'Need archive extraction up to 1 GB?',
+            subtitle:
+                'Unlock Pro to extract archives up to 1 GB with zero ads — or unlock this job once.',
+          ),
+        _ => (
+            title: 'Unlock PureFile Pro',
+            subtitle:
+                'Get 500 MB files, 100-file batches, 600 DPI exports, and zero ads.',
+          ),
+      };
 }

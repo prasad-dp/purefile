@@ -163,7 +163,13 @@ class VaultSession extends Notifier<VaultSessionState> {
   }
 
   @override
-  VaultSessionState build() => const VaultSessionState(phase: VaultPhase.uninitialized);
+  VaultSessionState build() {
+    ref.onDispose(() {
+      _lockoutTimer?.cancel();
+      _lockoutTimer = null;
+    });
+    return const VaultSessionState(phase: VaultPhase.uninitialized);
+  }
 
   /// (Re)creates the store for a device vault rooted at [rootDir]. Call once
   /// from the vault screen's init; safe to call again (re-creates the store).

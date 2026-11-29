@@ -121,28 +121,43 @@ class _ToolCardState extends State<ToolCard> {
                           ),
                           child: Icon(widget.tool.icon, color: color, size: 23),
                         ),
-                        const Spacer(),
-                        Text(
-                          widget.tool.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2,
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          widget.tool.subtitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            height: 1.25,
-                            fontWeight: FontWeight.w400,
-                            color: scheme.onSurfaceVariant.withValues(alpha: 0.9),
+                        const SizedBox(height: 8),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.bottomLeft,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  widget.tool.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    height: 1.2,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                    color: scheme.onSurface,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Flexible(
+                                  child: Text(
+                                    widget.tool.subtitle,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      height: 1.25,
+                                      fontWeight: FontWeight.w400,
+                                      color: scheme.onSurfaceVariant
+                                          .withValues(alpha: 0.9),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],

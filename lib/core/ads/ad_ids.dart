@@ -101,4 +101,9 @@ abstract final class PfAdIds {
         ? _prodIosAppOpen
         : _prodAndroidAppOpen;
   }
+
+  /// Returns true when [adUnitId] is a real or official test AdMob unit ID
+  /// (not an unconfigured placeholder like `ca-app-pub-XXXX...`).
+  static bool isConfigured(String adUnitId) =>
+      adUnitId.isNotEmpty && !adUnitId.contains('XXXX');
 }

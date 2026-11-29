@@ -124,7 +124,8 @@ final adConnectivityProvider = Provider<AdConnectivity>((ref) {
 });
 
 /// Riverpod stream provider for live connectivity state.
-final isOnlineProvider = StreamProvider<bool>((ref) {
+final isOnlineProvider = StreamProvider<bool>((ref) async* {
   final connectivity = ref.watch(adConnectivityProvider);
-  return connectivity.onConnectivityChanged;
+  yield connectivity.isConnected;
+  yield* connectivity.onConnectivityChanged;
 });

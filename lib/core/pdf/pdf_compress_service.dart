@@ -215,8 +215,7 @@ Future<Uint8List?> _rasterPass(
   void Function(double fraction)? onProgress,
   bool Function()? isCancelled,
 ) async {
-  final data = File(args.inputPath).readAsBytesSync();
-  final src = await pdfx.PdfDocument.openData(data);
+  final src = await pdfx.PdfDocument.openFile(args.inputPath);
   try {
     final pageCount = src.pagesCount;
     if (pageCount == 0 || pageCount > args.imageThresholdPages) return null;

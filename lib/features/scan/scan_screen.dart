@@ -14,6 +14,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/history/history_store.dart';
 import '../../core/pdf/images_to_pdf_service.dart';
+import '../../core/retention/review_prompt_service.dart';
 import '../../core/scan/scan_service.dart';
 import '../../core/share_intake/share_intake.dart';
 
@@ -71,11 +72,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     _initCamera();
   }
 
-  void _resetSessionDir() {
-    getApplicationDocumentsDirectory().then((dir) {
+  Future<void> _resetSessionDir() async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
       final d = Directory('${dir.path}${Platform.pathSeparator}scan_session');
-      if (d.existsSync()) d.deleteSync(recursive: true);
-    }).catchError((_) {});
+      if (await d.exists()) await d.delete(recursive: true);
+    } catch (_) {}
   }
 
   Future<void> _initCamera() async {
@@ -192,12 +194,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       withData: false,
       allowMultiple: true,
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() => _busy = true);
     try {
       for (final f in picked.files) {
-        if (f.path == null) continue;
-        await _addProcessed(File(f.path!).readAsBytesSync(), _activeFilter);
+        if (f.path == null || !mounted) continue;
+        final bytes = await File(f.path!).readAsBytes();
+        await _addProcessed(bytes, _activeFilter);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -220,12 +223,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     final sessionDir = '${dir.path}${Platform.pathSeparator}scan_session';
     final session = ScanSession(sessionDir);
     final path = session.addPage(jpegBytes);
+    final rawPath = '${path}_raw.jpg';
+    await File(rawPath).writeAsBytes(rawBytes, flush: false);
     if (mounted) {
       setState(() => _pages.add(_ScanPageItem(
             path: path,
             width: width,
             height: height,
-            rawBytes: rawBytes,
+            rawPath: rawPath,
             filter: filter,
           )));
     }
@@ -236,14 +241,17 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     if (item.filter == newFilter) return;
     setState(() => _busy = true);
     try {
-      final page = await runScanPageInIsolate(item.rawBytes, newFilter);
+      final rawBytes = await File(item.rawPath).readAsBytes();
+      final page = await runScanPageInIsolate(rawBytes, newFilter);
       final file = File(item.path);
       await file.writeAsBytes(page.bytes, flush: true);
-      setState(() {
-        item.filter = newFilter;
-        item.width = page.width;
-        item.height = page.height;
-      });
+      if (mounted) {
+        setState(() {
+          item.filter = newFilter;
+          item.width = page.width;
+          item.height = page.height;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -365,6 +373,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       } catch (_) {
         // History is best-effort.
       }
+      unawaited(ReviewPromptService.instance.recordSuccessfulJob());
       if (!mounted) return;
       _showScanCompleteSheet(result);
     } finally {
@@ -1312,13 +1321,13 @@ class _ScanPageItem {
     required this.path,
     required this.width,
     required this.height,
-    required this.rawBytes,
+    required this.rawPath,
     required this.filter,
   });
   String path;
   int width;
   int height;
-  final Uint8List rawBytes;
+  final String rawPath;
   ScanFilter filter;
 }
 

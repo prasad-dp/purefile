@@ -18,9 +18,10 @@ import '../features/vault/vault_screen.dart';
 final GoRouter pfRouter = GoRouter(
   initialLocation: '/',
   redirect: (context, state) async {
+    if (state.uri.path != '/') return null;
     final prefs = await SharedPreferences.getInstance();
     final done = prefs.getBool('pf_onboarding_done') ?? false;
-    if (!done && state.uri.path == '/') return '/onboarding';
+    if (!done) return '/onboarding';
     return null;
   },
   routes: [

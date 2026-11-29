@@ -188,8 +188,8 @@ class _VaultFileViewerState extends State<VaultFileViewer> {
                         _confirmExternalOpen();
                         break;
                       case 'remove':
-                        widget.onRemove();
                         Navigator.of(context).pop();
+                        widget.onRemove();
                         break;
                     }
                   },

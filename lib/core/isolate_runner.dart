@@ -124,8 +124,18 @@ JobHandle<R> runJob<R>({
   late final JobHandle<R> handle;
   Isolate? isolate;
   Timer? timeoutTimer;
-  ReceivePort? cancelPort;
+  Timer? killGraceTimer;
+  SendPort? workerCancelPort;
   ReceivePort? progressPort;
+
+  void cleanupPorts() {
+    timeoutTimer?.cancel();
+    timeoutTimer = null;
+    killGraceTimer?.cancel();
+    killGraceTimer = null;
+    progressPort?.close();
+    progressPort = null;
+  }
 
   void fail(PureError error) {
     if (!completer.isCompleted) {
@@ -133,17 +143,29 @@ JobHandle<R> runJob<R>({
       if (!controller.isClosed) controller.add(JobFailed<R>(error));
     }
     if (!controller.isClosed) controller.close();
-    timeoutTimer?.cancel();
-    cancelPort?.close();
-    progressPort?.close();
+    cleanupPorts();
   }
 
-  void kill() {
+  void hardKill() {
     isolate?.kill(priority: Isolate.immediate);
+    isolate = null;
     fail(const JobCancelled());
   }
 
-  handle = JobHandle<R>._(controller.stream, completer.future, kill);
+  void requestCancel() {
+    if (completer.isCompleted) return;
+    final cancelSend = workerCancelPort;
+    if (cancelSend != null) {
+      // Signal cooperative cancellation first, then hard-kill after a brief
+      // grace window if the worker ignores the flag or is blocked natively.
+      cancelSend.send('cancel');
+      killGraceTimer ??= Timer(const Duration(milliseconds: 250), hardKill);
+    } else {
+      hardKill();
+    }
+  }
+
+  handle = JobHandle<R>._(controller.stream, completer.future, requestCancel);
 
   void complete(Object result) {
     if (!completer.isCompleted) {
@@ -151,9 +173,7 @@ JobHandle<R> runJob<R>({
       if (!controller.isClosed) controller.add(JobDone<R>(result as R));
       if (!controller.isClosed) controller.close();
     }
-    timeoutTimer?.cancel();
-    cancelPort?.close();
-    progressPort?.close();
+    cleanupPorts();
   }
 
   final port = ReceivePort();
@@ -161,23 +181,20 @@ JobHandle<R> runJob<R>({
   port.listen((message) {
     switch (message) {
       case _Progress(:final fraction, :final label):
-        controller.add(JobProgress<R>(fraction, label));
+        if (!controller.isClosed) {
+          controller.add(JobProgress<R>(fraction, label));
+        }
       case _Done(:final result):
         complete(result);
       case final PureError error:
         fail(error);
       case final SendPort workerCancel:
         // First message from the worker: its cancel-signal port.
-        final cp = ReceivePort();
-        cp.listen((m) {
-          if (m == 'cancel') {
-            // Grace period for the worker to observe the flag and clean up;
-            // then a hard kill guarantees the app can never hang on a job.
-            Future.delayed(const Duration(milliseconds: 500), kill);
-          }
-        });
-        cancelPort = cp;
-        workerCancel.send(cp.sendPort);
+        workerCancelPort = workerCancel;
+        if (handle.isCancelled) {
+          workerCancel.send('cancel');
+          killGraceTimer ??= Timer(const Duration(milliseconds: 250), hardKill);
+        }
       case _:
         fail(const UnknownFailure('Unknown job message'));
     }
@@ -193,6 +210,10 @@ JobHandle<R> runJob<R>({
       isolateToken: RootIsolateToken.instance,
     ),
   ).then((spawned) {
+    if (handle.isCancelled || completer.isCompleted) {
+      spawned.kill(priority: Isolate.immediate);
+      return;
+    }
     isolate = spawned;
     timeoutTimer = Timer(timeout, () {
       spawned.kill(priority: Isolate.immediate);
@@ -222,5 +243,9 @@ Future<void> _entry(_Msg msg) async {
     msg.progressPort.send(e);
   } catch (e) {
     msg.progressPort.send(UnknownFailure(e.toString()));
+  } finally {
+    // Closing the worker's ReceivePort lets the isolate exit cleanly instead
+    // of lingering in memory after the job completes.
+    cancelReceive.close();
   }
 }

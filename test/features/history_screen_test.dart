@@ -88,4 +88,50 @@ void main() {
     // The file itself survives — records only.
     expect(f.existsSync(), isTrue);
   });
+
+  testWidgets('ZIP filter matches zip_create and zip_extract entries',
+      (tester) async {
+    final zipFile = File('${temp.path}${Platform.pathSeparator}bundle.zip');
+    zipFile.writeAsBytesSync([0x50, 0x4B, 0x03, 0x04]);
+    final extractedDir =
+        Directory('${temp.path}${Platform.pathSeparator}unzipped')..createSync();
+    final pdfFile = File('${temp.path}${Platform.pathSeparator}doc.pdf');
+    pdfFile.writeAsBytesSync([0x25, 0x50, 0x44, 0x46]);
+
+    final store = HistoryStore();
+    await store.record(HistoryEntry(
+      path: zipFile.path,
+      fileName: 'bundle.zip',
+      toolId: 'zip_create',
+      sizeBytes: 4,
+      createdAt: DateTime.now(),
+    ));
+    await store.record(HistoryEntry(
+      path: extractedDir.path,
+      fileName: 'unzipped',
+      toolId: 'zip_extract',
+      sizeBytes: 4,
+      createdAt: DateTime.now().subtract(const Duration(seconds: 2)),
+      isDirectory: true,
+    ));
+    await store.record(HistoryEntry(
+      path: pdfFile.path,
+      fileName: 'doc.pdf',
+      toolId: 'pdf_compress',
+      sizeBytes: 4,
+      createdAt: DateTime.now().subtract(const Duration(seconds: 5)),
+    ));
+
+    await _pump(tester);
+    expect(find.text('bundle.zip'), findsOneWidget);
+    expect(find.text('unzipped'), findsOneWidget);
+    expect(find.text('doc.pdf'), findsOneWidget);
+
+    await tester.tap(find.text('ZIP (2)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('bundle.zip'), findsOneWidget);
+    expect(find.text('unzipped'), findsOneWidget);
+    expect(find.text('doc.pdf'), findsNothing);
+  });
 }

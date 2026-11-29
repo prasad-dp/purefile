@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -13,6 +14,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import '../../core/history/history_store.dart';
 import '../../core/pdf/pdf_stamp_service.dart';
+import '../../core/retention/review_prompt_service.dart';
 import '../../core/theme.dart';
 
 /// Feature 13: Signature & Stamp.
@@ -145,8 +147,18 @@ class _SignScreenState extends ConsumerState<SignScreen> {
       }
 
       final picture = recorder.endRecording();
-      final image = await picture.toImage(w * 2, h * 2);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      final ui.Image image;
+      try {
+        image = await picture.toImage(w * 2, h * 2);
+      } finally {
+        picture.dispose();
+      }
+      final ByteData? byteData;
+      try {
+        byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      } finally {
+        image.dispose();
+      }
       if (byteData == null) return;
       final pngBytes = byteData.buffer.asUint8List();
 
@@ -203,7 +215,7 @@ class _SignScreenState extends ConsumerState<SignScreen> {
     );
     final files = picked?.files;
     final data = (files == null || files.isEmpty) ? null : files.first.bytes;
-    if (data == null || data.isEmpty) return;
+    if (data == null || data.isEmpty || !mounted) return;
     setState(() => _stampBytes = data);
   }
 
@@ -215,12 +227,10 @@ class _SignScreenState extends ConsumerState<SignScreen> {
     );
     final files = picked?.files;
     final path = (files == null || files.isEmpty) ? null : files.first.path;
-    if (path == null) return;
+    if (path == null || !mounted) return;
     var pages = 1;
     try {
-      final doc = PdfDocument(inputBytes: File(path).readAsBytesSync());
-      pages = doc.pages.count.clamp(1, 9999);
-      doc.dispose();
+      pages = await Isolate.run(() => _countPdfPages(path));
     } catch (_) {}
     if (!mounted) return;
     setState(() {
@@ -263,6 +273,7 @@ class _SignScreenState extends ConsumerState<SignScreen> {
               createdAt: DateTime.now(),
             ));
       } catch (_) {}
+      unawaited(ReviewPromptService.instance.recordSuccessfulJob());
       if (mounted) {
         _showSuccessSheet(result);
       }
@@ -765,4 +776,14 @@ class _SignaturePainter extends CustomPainter {
 /// and never the enclosing State or widget element tree.
 Future<StampResult> runStampInIsolate(StampArgs args) {
   return Isolate.run(() => stampTask(args));
+}
+
+/// Top-level helper to count PDF pages off the UI thread.
+int _countPdfPages(String path) {
+  final doc = PdfDocument(inputBytes: File(path).readAsBytesSync());
+  try {
+    return doc.pages.count.clamp(1, 9999);
+  } finally {
+    doc.dispose();
+  }
 }

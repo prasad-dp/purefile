@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/ads/ad_service.dart';
 import '../../core/appearance.dart';
 import '../../core/errors.dart' show formatMb;
 import '../../core/jobs/job_controller.dart';
@@ -31,12 +32,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   int? _outputsCount;
   bool _clearingCache = false;
   bool _showAd = false;
+  bool _privacyOptionsRequired = false;
 
   @override
   void initState() {
     super.initState();
     _checkSettingsAdFrequency();
+    _checkPrivacyOptions();
     _refreshStorage();
+  }
+
+  Future<void> _checkPrivacyOptions() async {
+    final required = await AdService.instance.isPrivacyOptionsRequired();
+    if (mounted && required != _privacyOptionsRequired) {
+      setState(() => _privacyOptionsRequired = required);
+    }
   }
 
   Future<void> _checkSettingsAdFrequency() async {
@@ -51,42 +61,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (_) {}
   }
 
+  Future<(int bytes, int count)> _measureDirectory(Directory dir) async {
+    var bytes = 0;
+    var count = 0;
+    if (!await dir.exists()) return (0, 0);
+    await for (final entity in dir.list(recursive: true, followLinks: false)) {
+      if (entity is File) {
+        try {
+          bytes += await entity.length();
+          count++;
+        } catch (_) {}
+      }
+    }
+    return (bytes, count);
+  }
+
   Future<void> _refreshStorage() async {
-    int tempBytes = 0;
+    var tempBytes = 0;
     try {
       final tempDir = await getTemporaryDirectory();
-      if (tempDir.existsSync()) {
-        for (final entity in tempDir.listSync(recursive: true)) {
-          if (entity is File) {
-            tempBytes += entity.lengthSync();
-          }
-        }
-      }
+      tempBytes += (await _measureDirectory(tempDir)).$1;
       final docs = await getApplicationDocumentsDirectory();
       final scanSession =
           Directory('${docs.path}${Platform.pathSeparator}scan_session');
-      if (scanSession.existsSync()) {
-        for (final entity in scanSession.listSync(recursive: true)) {
-          if (entity is File) {
-            tempBytes += entity.lengthSync();
-          }
-        }
-      }
+      tempBytes += (await _measureDirectory(scanSession)).$1;
     } catch (_) {}
 
-    int outBytes = 0;
-    int outCount = 0;
+    var outBytes = 0;
+    var outCount = 0;
     try {
       final docs = await getApplicationDocumentsDirectory();
       final outDir = Directory('${docs.path}${Platform.pathSeparator}outputs');
-      if (outDir.existsSync()) {
-        for (final entity in outDir.listSync(recursive: true)) {
-          if (entity is File) {
-            outBytes += entity.lengthSync();
-            outCount++;
-          }
-        }
-      }
+      final measured = await _measureDirectory(outDir);
+      outBytes = measured.$1;
+      outCount = measured.$2;
     } catch (_) {}
 
     if (mounted) {
@@ -102,18 +110,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _clearingCache = true);
     try {
       final tempDir = await getTemporaryDirectory();
-      if (tempDir.existsSync()) {
-        for (final entity in tempDir.listSync()) {
+      if (await tempDir.exists()) {
+        await for (final entity in tempDir.list(followLinks: false)) {
           try {
-            entity.deleteSync(recursive: true);
+            await entity.delete(recursive: true);
           } catch (_) {}
         }
       }
       final docs = await getApplicationDocumentsDirectory();
       final scanSession =
           Directory('${docs.path}${Platform.pathSeparator}scan_session');
-      if (scanSession.existsSync()) {
-        scanSession.deleteSync(recursive: true);
+      if (await scanSession.exists()) {
+        await scanSession.delete(recursive: true);
       }
       ref.read(jobFlowProvider.notifier).reset();
       if (mounted) {
@@ -156,15 +164,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       final docs = await getApplicationDocumentsDirectory();
       final dir = Directory('${docs.path}${Platform.pathSeparator}outputs');
-      if (dir.existsSync()) {
-        for (final entity in dir.listSync()) {
+      if (await dir.exists()) {
+        await for (final entity in dir.list(followLinks: false)) {
           try {
-            entity.deleteSync(recursive: true);
+            await entity.delete(recursive: true);
           } catch (_) {}
         }
-      }
-      if (!dir.existsSync()) {
-        dir.createSync(recursive: true);
+      } else {
+        await dir.create(recursive: true);
       }
       ref.read(jobFlowProvider.notifier).reset();
       if (mounted) {
@@ -378,17 +385,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           PfSection(
-            child: PfGroupItem(
-              title: loc.privacyDashboard,
-              subtitle: loc.privacyDashboardBody,
-              leading: const _IconPlate(
-                icon: Icons.verified_user_rounded,
-                color: PfColors.success,
-              ),
-              showChevron: true,
-              first: true,
-              last: true,
-              onTap: () => context.push('/privacy'),
+            child: Column(
+              children: [
+                PfGroupItem(
+                  title: loc.privacyDashboard,
+                  subtitle: loc.privacyDashboardBody,
+                  leading: const _IconPlate(
+                    icon: Icons.verified_user_rounded,
+                    color: PfColors.success,
+                  ),
+                  showChevron: true,
+                  first: true,
+                  last: !(!isPro && _privacyOptionsRequired),
+                  onTap: () => context.push('/privacy'),
+                ),
+                if (!isPro && _privacyOptionsRequired)
+                  PfGroupItem(
+                    title: 'Ad privacy options',
+                    subtitle: 'Manage personalized ad consent preferences',
+                    leading: const _IconPlate(
+                      icon: Icons.privacy_tip_rounded,
+                      color: PfColors.primaryLight,
+                    ),
+                    showChevron: true,
+                    last: true,
+                    onTap: () {
+                      PfHaptics.tap();
+                      AdService.instance.showPrivacyOptionsForm();
+                    },
+                  ),
+              ],
             ),
           ),
           PfSection(

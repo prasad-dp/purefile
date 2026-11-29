@@ -104,5 +104,49 @@ void main() {
     expect(find.text('Quick Access'), findsOneWidget);
     expect(find.byIcon(Icons.close_rounded), findsNothing);
   });
+
+  testWidgets('renders without overflow on narrow phone viewports and scaled text',
+      (tester) async {
+    for (final size in const [
+      Size(360, 800),
+      Size(390, 844),
+      Size(560, 800),
+    ]) {
+      for (final textScale in const [1.0, 1.35]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(textScale),
+                ),
+                child: child!,
+              ),
+              home: const HomeScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Scroll through the tool grid so all ToolCards lay out.
+        final scrollable = find.byType(Scrollable).first;
+        await tester.drag(scrollable, const Offset(0, -600));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
 }
 

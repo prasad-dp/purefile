@@ -88,7 +88,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aboutBody =>
-      'PureFile 0.0.1 · 100% offline · no accounts, no uploads';
+      'PureFile 1.0.0 · On-device file processing · no accounts, no uploads';
 
   @override
   String get onboarding1Title => 'One toolbox for your files';
@@ -102,7 +102,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboarding2Body =>
-      'Everything runs on this device. No uploads, no accounts, no tracking — PureFile has no internet permission at all.';
+      'Every PDF, image, ZIP, scan, and vault file is processed locally on your device. No accounts and zero file uploads — ever.';
 
   @override
   String get onboarding3Title => 'Works in airplane mode';
@@ -393,13 +393,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyFactOffline =>
-      'PureFile has no internet permission — the OS itself blocks any upload.';
+      'All file processing runs 100% locally on your device — your files are never uploaded.';
 
   @override
   String get privacyFactNoAccount => 'No accounts, no sign-in, no profile.';
 
   @override
-  String get privacyFactNoTracking => 'No analytics, no ads, no tracking SDKs.';
+  String get privacyFactNoTracking =>
+      'Zero file cloud sync, local-only history, and 100% ad-free with PureFile Pro.';
 
   @override
   String get privacyTopTools => 'Most used tools';

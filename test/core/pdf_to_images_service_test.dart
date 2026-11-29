@@ -260,4 +260,38 @@ void main() {
     final r2 = await pdfToImagesTask(args, renderer: renderer);
     expect(r1.outputPath == r2.outputPath, isFalse);
   });
+
+  test('Ultra HD 600 DPI caps longest side proportionally without distorting aspect ratio', () async {
+    int? capturedW;
+    int? capturedH;
+    Future<(double, double, Uint8List)> captureRenderer(
+      String inputPath,
+      int pageNumber,
+      int renderWidthPx,
+      int renderHeightPx,
+      PdfToImagesFormat format,
+      int dpi,
+    ) async {
+      capturedW = renderWidthPx;
+      capturedH = renderHeightPx;
+      return (612.0, 792.0, Uint8List.fromList('hd-page'.codeUnits));
+    }
+
+    await pdfToImagesTask(
+      PdfToImagesArgs(
+        inputPath: pdfPath,
+        outputDir: tempOut.path,
+        pages: const [1],
+        format: PdfToImagesFormat.png,
+        dpi: 600,
+      ),
+      renderer: captureRenderer,
+    );
+
+    expect(capturedW, isNotNull);
+    expect(capturedH, isNotNull);
+    expect(capturedH, 5400);
+    // Original aspect ratio is 612 / 792 ≈ 0.7727; must remain preserved (never squished to 1.0).
+    expect(capturedW! / capturedH!, closeTo(612.0 / 792.0, 0.005));
+  });
 }

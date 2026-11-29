@@ -16,19 +16,29 @@ sealed class PureError implements Exception {
 }
 
 final class FileTooLarge extends PureError {
-  FileTooLarge({required String fileName, required int sizeBytes, required int limitBytes})
-      : super(
+  FileTooLarge({
+    required this.fileName,
+    required this.sizeBytes,
+    required this.limitBytes,
+  }) : super(
           '"$fileName" is too large',
-          'Limit is one file up to ${formatMb(limitBytes)}. Tip: shrink it with a desktop tool first.',
+          'Limit is one file up to ${formatMb(limitBytes)}.',
         );
+
+  final String fileName;
+  final int sizeBytes;
+  final int limitBytes;
 }
 
 final class BatchTooLarge extends PureError {
-  const BatchTooLarge({required int files, required int limit})
+  const BatchTooLarge({required this.files, required this.limit})
       : super(
           'Too many files selected ($files)',
           'You can process up to $limit files in one job.',
         );
+
+  final int files;
+  final int limit;
 }
 
 final class SingleFileOnly extends PureError {
@@ -38,11 +48,14 @@ final class SingleFileOnly extends PureError {
 }
 
 final class BatchTooHeavy extends PureError {
-  BatchTooHeavy({required int totalBytes, required int limitBytes})
+  BatchTooHeavy({required this.totalBytes, required this.limitBytes})
       : super(
           'Selection is too heavy (${formatMb(totalBytes)})',
           'Combined limit is ${formatMb(limitBytes)} per job.',
         );
+
+  final int totalBytes;
+  final int limitBytes;
 }
 
 final class UnsupportedFormat extends PureError {
@@ -89,8 +102,10 @@ final class ZipSlipDetected extends PureError {
 }
 
 final class ZipBombDetected extends PureError {
-  ZipBombDetected({required int declaredBytes})
+  ZipBombDetected({required this.declaredBytes})
       : super('Unsafe archive', 'It expands to ${formatMb(declaredBytes)} — above the safety cap.');
+
+  final int declaredBytes;
 }
 
 final class OcrUnavailable extends PureError {

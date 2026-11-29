@@ -17,7 +17,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.purefile.toolbox"
         // PureFile supports Android 7.0+ (docs/requirements.md N2).
         minSdk = 24
@@ -63,6 +62,19 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Bundle native C++/Flutter/MLKit/PDFium symbol tables in the AAB
+            // so Play Console Android Vitals can symbolicate native crashes.
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
+        }
+    }
+
+    // Ensure uncompressed, page-aligned native libraries for Android 15+
+    // 16 KB memory page-size compliance on Google Play.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
         }
     }
 }

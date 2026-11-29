@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -12,9 +13,13 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/ads/ad_service.dart';
 import '../../core/errors.dart';
 import '../../core/monetization/monetization_providers.dart';
+import '../../core/monetization/pro_limits.dart';
+import '../../core/retention/review_prompt_service.dart';
 import '../../widgets/ad_banner_widget.dart';
+import '../../widgets/pro_limit_upgrade_card.dart';
 import '../../core/file_io.dart';
 import '../../core/formats.dart';
+import '../../core/history/history_store.dart';
 import '../../core/jobs/copy_through_service.dart';
 import '../../core/jobs/job_controller.dart';
 import '../../core/pdf/pdf_compress_service.dart';
@@ -59,6 +64,7 @@ class ToolFlowScreen extends ConsumerStatefulWidget {
 
 class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
   PfTool get tool => widget.tool;
+  Timer? _interstitialDelayTimer;
 
   ToolUiSpec _spec(AppLocalizations loc) => toolUiSpec(tool.id);
 
@@ -77,6 +83,13 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
       ref.read(jobFlowProvider.notifier).reset();
       _intakeShared();
     });
+  }
+
+  @override
+  void dispose() {
+    _interstitialDelayTimer?.cancel();
+    _interstitialDelayTimer = null;
+    super.dispose();
   }
 
   void _intakeShared() {
@@ -105,11 +118,34 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
       if (next.isNotEmpty) _intakeShared();
     });
 
-    // Interstitial ad triggered upon job completion (respects Pro status and frequency caps).
+    // Interstitial ad & Google Play In-App Review triggered smoothly after the
+    // completion state settles:
+    // - Always record the successful job (even offline) toward the review threshold.
+    // - Never stack an interstitial on top of a job unlocked via a rewarded ad.
+    // - Never overlap an In-App Review prompt with an interstitial ad.
     ref.listen(jobFlowProvider, (prev, next) {
       if (prev is! JobDone && next is JobDone) {
-        final isPro = ref.read(isProProvider);
-        AdService.instance.showJobCompletionInterstitial(isPro: isPro);
+        final usedRewardedPass = controller.consumedRewardedPassOnLastJob;
+        final recordFuture = ReviewPromptService.instance.recordSuccessfulJob();
+        _interstitialDelayTimer?.cancel();
+        _interstitialDelayTimer = Timer(const Duration(milliseconds: 350), () {
+          if (!mounted) return;
+          final isPro = ref.read(isProProvider);
+          final showedAd = !usedRewardedPass &&
+              AdService.instance.showJobCompletionInterstitial(isPro: isPro);
+          if (!showedAd) {
+            unawaited(
+              recordFuture.then((_) async {
+                if (mounted) {
+                  await ReviewPromptService.instance.maybeRequestReview();
+                }
+              }),
+            );
+          }
+        });
+      } else if (next is! JobDone) {
+        _interstitialDelayTimer?.cancel();
+        _interstitialDelayTimer = null;
       }
     });
 
@@ -125,7 +161,9 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
             ),
         ],
       ),
-      bottomNavigationBar: const AdBannerWidget(),
+      // _PickStage renders a single inline banner above "Pick files";
+      // Ready, Running, and Error stages remain ad-free per AdMob policy & UX plan.
+      bottomNavigationBar: state is JobDone ? const AdBannerWidget() : null,
       body: SafeArea(
         child: switch (state) {
           JobIdle() => _PickStage(
@@ -148,6 +186,7 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
                   tool: tool,
                   files: files,
                   outputDir: outputDir,
+                  isPro: ref.read(hasProLimitsProvider),
                   // BUGFIX (Start dead on split): ref.watch is illegal
                   // inside a tap callback — it threw when Start was tapped.
                   // Options are already live via the build's watch above;
@@ -169,6 +208,7 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
               // newly picked file.
               onPickMore: () => _pickMore(context, controller, loc),
               onPickAgain: () => _pickAndValidate(context, controller, loc),
+              onRevalidate: controller.revalidateLastSelection,
             ),
           JobRunning(:final fraction, :final label) => _RunningStage(
               fraction: fraction,
@@ -176,10 +216,11 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
               onCancel: controller.cancel,
             ),
           JobDone(:final outputs, :final result) =>
-              _DoneStage(outputs: outputs, rawResult: result),
+              _DoneStage(toolId: tool.id, outputs: outputs, rawResult: result),
           JobError(:final error) => _ErrorStage(
               error: error,
               onRetry: controller.reset,
+              onRevalidate: controller.revalidateLastSelection,
             ),
         },
       ),
@@ -197,6 +238,7 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
       type: FileType.any,
       withData: false,
     );
+    if (!mounted) return;
     final paths = result?.paths.whereType<String>().toList() ?? const [];
     if (paths.isEmpty) return;
     await controller.selectFiles(
@@ -217,6 +259,7 @@ class _ToolFlowScreenState extends ConsumerState<ToolFlowScreen> {
       type: FileType.any,
       withData: false,
     );
+    if (!mounted) return;
     final paths = result?.paths.whereType<String>().toList() ?? const [];
     if (paths.isEmpty) return;
     final spec = _spec(loc);
@@ -324,6 +367,7 @@ Object? makeToolArgs({
   required List<PickedFile> files,
   required String outputDir,
   required Object? options,
+  bool isPro = false,
 }) {
   if (tool.id == 'pdf_compress') {
     final quality = options is PdfCompressQuality ? options : PdfCompressQuality.medium;
@@ -345,7 +389,11 @@ Object? makeToolArgs({
   }
   if (tool.id == 'zip_extract') {
     final file = files.single;
-    return ZipExtractArgs(zipPath: file.path, outputDir: outputDir);
+    return ZipExtractArgs(
+      zipPath: file.path,
+      outputDir: outputDir,
+      maxExtractedBytes: PfProLimits.maxExtractedBytes(isPro: isPro),
+    );
   }
   if (tool.id == 'image_convert') {
     final target = options is ImageTarget ? options : ImageTarget.jpeg;
@@ -375,12 +423,13 @@ Object? makeToolArgs({
     final opts = options is PdfToImagesOptionsState
         ? options
         : PdfToImagesOptionsState();
+    final maxDpi = isPro ? 600 : 300;
     return PdfToImagesArgs(
       inputPath: file.path,
       outputDir: outputDir,
       pages: opts.pages, // empty = all pages (service contract)
       format: opts.format,
-      dpi: opts.dpi,
+      dpi: opts.dpi.clamp(72, maxDpi),
     );
   }
   if (tool.id == 'ocr') {
@@ -578,6 +627,11 @@ class PdfToImagesOptions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final loc = AppLocalizations.of(context)!;
     final options = ref.watch(pdfToImagesOptionsProvider);
+    final isPro = ref.watch(isProProvider);
+    final rewardedPass = ref.watch(rewardedProPassProvider);
+    final hasProLimits = ref.watch(hasProLimitsProvider);
+    final maxDpi = hasProLimits ? 600 : 300;
+    final displayDpi = options.dpi.clamp(72, maxDpi);
 
     return Card(
       child: Padding(
@@ -602,18 +656,55 @@ class PdfToImagesOptions extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 12),
-            Text(loc.dpiTitle(options.dpi),
-                style: Theme.of(context).textTheme.titleSmall),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(loc.dpiTitle(displayDpi),
+                    style: Theme.of(context).textTheme.titleSmall),
+                if (isPro)
+                  Text(
+                    'Ultra HD up to 600 DPI',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFFF59E0B),
+                          fontWeight: FontWeight.w600,
+                        ),
+                  )
+                else if (rewardedPass)
+                  Text(
+                    '1-job 600 DPI pass active',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: PfColors.success,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+              ],
+            ),
             Slider(
-              value: options.dpi.toDouble(),
+              value: displayDpi.toDouble(),
               min: 72,
-              max: 300,
-              divisions: 4,
-              label: '${options.dpi} DPI',
+              max: maxDpi.toDouble(),
+              divisions: hasProLimits ? 8 : 4,
+              label: '$displayDpi DPI',
               onChanged: (v) => ref
                   .read(pdfToImagesOptionsProvider.notifier)
-                  .state = options.withDpi(v.round()),
+                  .state = options.withDpi(v.round(), maxDpi: maxDpi),
             ),
+            if (!hasProLimits) ...[
+              const SizedBox(height: 6),
+              ProLimitUpgradeCard(
+                compact: true,
+                title: 'Want Ultra HD up to 600 DPI?',
+                subtitle:
+                    'Unlock 600 DPI print-sharp exports with Pro, or watch one short ad for this export.',
+                rewardedLabel: 'Watch 1 ad for 600 DPI',
+                onUnlocked: () {
+                  final current = ref.read(pdfToImagesOptionsProvider);
+                  ref.read(pdfToImagesOptionsProvider.notifier).state =
+                      current.withDpi(600, maxDpi: 600);
+                },
+              ),
+              const SizedBox(height: 10),
+            ],
             TextField(
               controller: options.pagesController,
               decoration: InputDecoration(
@@ -1075,10 +1166,11 @@ class _PickStage extends ConsumerWidget {
               ),
             ),
           ),
-          if (!isPro) ...[
-            const SizedBox(height: 12),
-            const AdBannerWidget(inline: true),
-          ],
+          if (!isPro)
+            const AdBannerWidget(
+              inline: true,
+              margin: EdgeInsets.only(top: 12),
+            ),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () {
@@ -1094,7 +1186,7 @@ class _PickStage extends ConsumerWidget {
   }
 }
 
-class _ReadyStage extends StatelessWidget {
+class _ReadyStage extends ConsumerWidget {
   const _ReadyStage({
     required this.files,
     required this.rejections,
@@ -1105,6 +1197,7 @@ class _ReadyStage extends StatelessWidget {
     required this.onStart,
     required this.onPickMore,
     required this.onPickAgain,
+    required this.onRevalidate,
   });
 
   final List<PickedFile> files;
@@ -1119,12 +1212,23 @@ class _ReadyStage extends StatelessWidget {
   final VoidCallback onStart;
   final VoidCallback onPickMore;
   final VoidCallback onPickAgain;
+  final VoidCallback onRevalidate;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final loc = AppLocalizations.of(context)!;
     final canStart = files.length >= (spec.minFiles ?? 1) && optionsValid;
     final scheme = Theme.of(context).colorScheme;
+    final isPro = ref.watch(isProProvider);
+    final rewardedPass = ref.watch(rewardedProPassProvider);
+    final hasProLimits = ref.watch(hasProLimitsProvider);
+    PureError? proUnlockableRejection;
+    for (final (_, err) in rejections) {
+      if (PfProLimits.isProUnlockableError(err)) {
+        proUnlockableRejection = err;
+        break;
+      }
+    }
 
     final listSection = spec.reorderable
         ? ReorderableListView.builder(
@@ -1187,6 +1291,35 @@ class _ReadyStage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
+        if (!isPro && rewardedPass) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: PfColors.success.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: PfColors.success.withValues(alpha: 0.3),
+              ),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.verified_rounded, size: 18, color: PfColors.success),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '1-job Pro pass active (500 MB files, 100-file batch, 600 DPI)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: PfColors.success,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         listSection,
         if (rejections.isNotEmpty) ...[
           const SizedBox(height: 16),
@@ -1205,6 +1338,18 @@ class _ReadyStage extends StatelessWidget {
                         color: Theme.of(context).colorScheme.onErrorContainer)),
               ),
             ),
+          if (!hasProLimits && proUnlockableRejection != null) ...[
+            const SizedBox(height: 10),
+            Builder(builder: (context) {
+              final copy = PfProLimits.upgradeCopyFor(proUnlockableRejection!);
+              return ProLimitUpgradeCard(
+                compact: true,
+                title: copy.title,
+                subtitle: copy.subtitle,
+                onUnlocked: onRevalidate,
+              );
+            }),
+          ],
         ],
         if (spec.optionsBuilder != null) ...[
           const SizedBox(height: 16),
@@ -1221,7 +1366,7 @@ class _ReadyStage extends StatelessWidget {
           icon: const Icon(Icons.play_arrow_rounded),
           label: Text(loc.start),
         ),
-        if (!canStart) ...[
+        if (files.length < (spec.minFiles ?? 1)) ...[
           const SizedBox(height: 8),
           Text(
             loc.minFilesHint(spec.minFiles ?? 1),
@@ -1337,26 +1482,29 @@ class _RunningStage extends StatelessWidget {
 
 enum _OutputAction { saveAs, rename }
 
-class _DoneStage extends StatefulWidget {
+class _DoneStage extends ConsumerStatefulWidget {
   const _DoneStage({
+    required this.toolId,
     required this.outputs,
     this.rawResult,
   });
 
+  final String toolId;
   final List<OutputInfo> outputs;
   final Object? rawResult;
 
   @override
-  State<_DoneStage> createState() => _DoneStageState();
+  ConsumerState<_DoneStage> createState() => _DoneStageState();
 }
 
-class _DoneStageState extends State<_DoneStage> {
+class _DoneStageState extends ConsumerState<_DoneStage> {
   late List<OutputInfo> _items;
 
   @override
   void initState() {
     super.initState();
     _items = List<OutputInfo>.from(widget.outputs);
+    PfHaptics.success();
   }
 
   @override
@@ -1364,6 +1512,7 @@ class _DoneStageState extends State<_DoneStage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.outputs != widget.outputs) {
       _items = List<OutputInfo>.from(widget.outputs);
+      PfHaptics.success();
     }
   }
 
@@ -1387,65 +1536,99 @@ class _DoneStageState extends State<_DoneStage> {
       );
 
       if (savePath != null) {
-        final targetFile = File(savePath);
-        if (!targetFile.existsSync() || targetFile.lengthSync() == 0) {
-          await file.copy(savePath);
+        // On Android SAF, FilePicker.saveFile already writes [bytes] to the
+        // returned content:// URI; only copy directly for filesystem paths.
+        if (!savePath.startsWith('content://')) {
+          final targetFile = File(savePath);
+          if (!targetFile.existsSync() || targetFile.lengthSync() == 0) {
+            await file.copy(savePath);
+          }
         }
+        final savedLabel = savePath.startsWith('content://')
+            ? output.name
+            : savePath.split(Platform.pathSeparator).last;
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Saved to: ${savePath.split(Platform.pathSeparator).last}')),
+          SnackBar(
+            content: Text('Saved to: $savedLabel'),
+            behavior: SnackBarBehavior.floating,
+          ),
         );
       }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Save error: $e')),
+        SnackBar(
+          content: Text('Save error: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
       );
     }
+  }
+
+  Future<void> _openOutput(OutputInfo output) async {
+    final result = await OpenFilex.open(output.path);
+    if (!mounted || result.type == ResultType.done) return;
+    final msg = result.type == ResultType.noAppToOpen
+        ? 'No app installed to open ${output.name}'
+        : (result.message.isNotEmpty
+            ? result.message
+            : 'Could not open ${output.name}');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   Future<void> _renameOutput(OutputInfo output) async {
     final controller = TextEditingController(text: output.name);
     final formKey = GlobalKey<FormState>();
 
-    final newName = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Rename File'),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: controller,
-            autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'New name',
-              hintText: 'Enter new file name',
+    final String? newName;
+    try {
+      newName = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Rename File'),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'New name',
+                hintText: 'Enter new file name',
+              ),
+              validator: (val) {
+                if (val == null || val.trim().isEmpty) return 'Name cannot be empty';
+                if (RegExp(r'[\\/:*?"<>|\x00-\x1f]').hasMatch(val)) {
+                  return 'Invalid characters in name';
+                }
+                return null;
+              },
             ),
-            validator: (val) {
-              if (val == null || val.trim().isEmpty) return 'Name cannot be empty';
-              if (RegExp(r'[\\/:*?"<>|\x00-\x1f]').hasMatch(val)) {
-                return 'Invalid characters in name';
-              }
-              return null;
-            },
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState?.validate() ?? false) {
+                  Navigator.of(ctx).pop(controller.text.trim());
+                }
+              },
+              child: const Text('Rename'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState?.validate() ?? false) {
-                Navigator.of(ctx).pop(controller.text.trim());
-              }
-            },
-            child: const Text('Rename'),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      controller.dispose();
+    }
 
     if (newName != null && newName.trim().isNotEmpty && newName.trim() != output.name) {
       final cleanName = newName.trim();
@@ -1457,6 +1640,19 @@ class _DoneStageState extends State<_DoneStage> {
       try {
         final renamedFile = await oldFile.rename(uniquePath);
         final actualNewName = renamedFile.path.split(Platform.pathSeparator).last;
+        // Keep history in sync with the renamed path.
+        try {
+          final history = ref.read(historyProvider);
+          await history.remove(output.path);
+          await history.record(HistoryEntry(
+            path: renamedFile.path,
+            fileName: actualNewName,
+            toolId: widget.toolId,
+            sizeBytes: output.sizeBytes,
+            createdAt: DateTime.now(),
+          ));
+        } catch (_) {}
+        if (!mounted) return;
         setState(() {
           final idx = _items.indexOf(output);
           if (idx != -1) {
@@ -1470,7 +1666,6 @@ class _DoneStageState extends State<_DoneStage> {
             );
           }
         });
-        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Renamed to $actualNewName')),
         );
@@ -1487,7 +1682,7 @@ class _DoneStageState extends State<_DoneStage> {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    PfHaptics.success();
+    final realOutputCount = _items.where((o) => o.path.isNotEmpty).length;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -1521,7 +1716,7 @@ class _DoneStageState extends State<_DoneStage> {
         ),
         const SizedBox(height: 14),
         Text(
-          loc.doneTitle(_items.length),
+          loc.doneTitle(realOutputCount > 0 ? realOutputCount : _items.length),
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w700,
@@ -1593,31 +1788,44 @@ class _DoneStageState extends State<_DoneStage> {
         ],
         const SizedBox(height: 16),
         for (final output in _items) ...[
-          Builder(builder: (context) {
-            final lower = output.name.toLowerCase();
-            final Color typeColor = lower.endsWith('.pdf')
-                ? PfColors.categoryPdf
-                : (lower.endsWith('.jpg') ||
-                        lower.endsWith('.jpeg') ||
-                        lower.endsWith('.png') ||
-                        lower.endsWith('.webp'))
-                    ? PfColors.categoryImage
-                    : lower.endsWith('.zip')
-                        ? PfColors.categoryZip
-                        : PfColors.primaryLight;
-            final IconData typeIcon = lower.endsWith('.pdf')
-                ? Icons.picture_as_pdf_rounded
-                : (lower.endsWith('.jpg') ||
-                        lower.endsWith('.jpeg') ||
-                        lower.endsWith('.png') ||
-                        lower.endsWith('.webp'))
-                    ? Icons.image_rounded
-                    : lower.endsWith('.zip')
-                        ? Icons.folder_zip_rounded
-                        : Icons.insert_drive_file_rounded;
+          if (output.path.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                output.name,
+                textAlign: TextAlign.center,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            )
+          else
+            Builder(builder: (context) {
+              final lower = output.name.toLowerCase();
+              final Color typeColor = lower.endsWith('.pdf')
+                  ? PfColors.categoryPdf
+                  : (lower.endsWith('.jpg') ||
+                          lower.endsWith('.jpeg') ||
+                          lower.endsWith('.png') ||
+                          lower.endsWith('.webp'))
+                      ? PfColors.categoryImage
+                      : lower.endsWith('.zip')
+                          ? PfColors.categoryZip
+                          : PfColors.primaryLight;
+              final IconData typeIcon = lower.endsWith('.pdf')
+                  ? Icons.picture_as_pdf_rounded
+                  : (lower.endsWith('.jpg') ||
+                          lower.endsWith('.jpeg') ||
+                          lower.endsWith('.png') ||
+                          lower.endsWith('.webp'))
+                      ? Icons.image_rounded
+                      : lower.endsWith('.zip')
+                          ? Icons.folder_zip_rounded
+                          : Icons.insert_drive_file_rounded;
 
-            return Card(
-              child: ListTile(
+              return Card(
+                child: ListTile(
                 leading: Container(
                   width: 38,
                   height: 38,
@@ -1645,7 +1853,7 @@ class _DoneStageState extends State<_DoneStage> {
                   IconButton(
                     tooltip: loc.open,
                     icon: const Icon(Icons.open_in_new_rounded),
-                    onPressed: () => OpenFilex.open(output.path),
+                    onPressed: () => _openOutput(output),
                   ),
                   PopupMenuButton<_OutputAction>(
                     icon: const Icon(Icons.more_vert_rounded),
@@ -1827,46 +2035,66 @@ class _OcrExtractedTextCard extends StatelessWidget {
   }
 }
 
-class _ErrorStage extends StatelessWidget {
-  const _ErrorStage({required this.error, required this.onRetry});
+class _ErrorStage extends ConsumerWidget {
+  const _ErrorStage({
+    required this.error,
+    required this.onRetry,
+    required this.onRevalidate,
+  });
 
   final PureError error;
   final VoidCallback onRetry;
+  final VoidCallback onRevalidate;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final loc = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
+    final hasProLimits = ref.watch(hasProLimitsProvider);
+    final showProUpgrade =
+        !hasProLimits && PfProLimits.isProUnlockableError(error);
+    final upgradeCopy =
+        showProUpgrade ? PfProLimits.upgradeCopyFor(error) : null;
 
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Icon(Icons.error_outline_rounded, color: scheme.error, size: 56),
-          const SizedBox(height: 16),
-          Text(
-            error.message,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            error.hint,
-            textAlign: TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 32),
-          FilledButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh_rounded),
-            label: Text(loc.tryAgain),
-          ),
-        ],
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Icon(Icons.error_outline_rounded, color: scheme.error, size: 56),
+            const SizedBox(height: 16),
+            Text(
+              error.message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              error.hint,
+              textAlign: TextAlign.center,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            if (showProUpgrade && upgradeCopy != null) ...[
+              const SizedBox(height: 24),
+              ProLimitUpgradeCard(
+                title: upgradeCopy.title,
+                subtitle: upgradeCopy.subtitle,
+                onUnlocked: onRevalidate,
+              ),
+            ],
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(loc.tryAgain),
+            ),
+          ],
+        ),
       ),
     );
   }

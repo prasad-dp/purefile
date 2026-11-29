@@ -13,8 +13,11 @@ const int _bombRatio = 20;
 const int _bombFloorBytes = 100 * 1024 * 1024;
 const int _bombCeilingBytes = 1024 * 1024 * 1024;
 
-int _allowedUncompressedBytes(int archiveBytes) =>
-    (archiveBytes * _bombRatio).clamp(_bombFloorBytes, _bombCeilingBytes);
+int _allowedUncompressedBytes(int archiveBytes, {int? maxBytes}) {
+  final ceiling = maxBytes ?? _bombCeilingBytes;
+  final floor = _bombFloorBytes < ceiling ? _bombFloorBytes : ceiling;
+  return (archiveBytes * _bombRatio).clamp(floor, ceiling);
+}
 
 // ---------------------------------------------------------------------------
 // Create
@@ -111,9 +114,14 @@ String _uniqueEntryName(String name, Set<String> used) {
 // ---------------------------------------------------------------------------
 
 final class ZipExtractArgs {
-  const ZipExtractArgs({required this.zipPath, required this.outputDir});
+  const ZipExtractArgs({
+    required this.zipPath,
+    required this.outputDir,
+    this.maxExtractedBytes,
+  });
   final String zipPath;
   final String outputDir;
+  final int? maxExtractedBytes;
 }
 
 final class ZipExtractResult {
@@ -156,7 +164,10 @@ Future<ZipExtractResult> zipExtractTask(
   for (final f in archive) {
     if (f.isFile) declaredTotal += f.size;
   }
-  final allowed = _allowedUncompressedBytes(zipBytes.length);
+  final allowed = _allowedUncompressedBytes(
+    zipBytes.length,
+    maxBytes: args.maxExtractedBytes,
+  );
   if (declaredTotal > allowed) {
     throw ZipBombDetected(declaredBytes: declaredTotal);
   }
@@ -165,6 +176,9 @@ Future<ZipExtractResult> zipExtractTask(
   // I/O. A single hostile entry aborts with nothing written, not even the
   // innocent files or the output folder.
   final fileEntries = archive.where((f) => f.isFile).toList();
+  if (fileEntries.isEmpty) {
+    throw CorruptedFile(fileName: zipName, detail: 'The archive contains no files');
+  }
   final safeNames = <String>[];
   for (final entry in fileEntries) {
     final safe = _safeEntryName(entry.name);
@@ -183,22 +197,29 @@ Future<ZipExtractResult> zipExtractTask(
   final extractedPaths = <String>[];
   var totalBytes = 0;
 
-  for (var i = 0; i < fileEntries.length; i++) {
-    if (isCancelled?.call() ?? false) throw const JobCancelled();
-    final entry = fileEntries[i];
-    onProgress?.call(i / fileEntries.length, 'Extracting ${entry.name}');
+  try {
+    for (var i = 0; i < fileEntries.length; i++) {
+      if (isCancelled?.call() ?? false) throw const JobCancelled();
+      final entry = fileEntries[i];
+      onProgress?.call(i / fileEntries.length, 'Extracting ${entry.name}');
 
-    final outPath = '$folderPath${Platform.pathSeparator}${safeNames[i]}';
-    final unique = _dedupePath(outPath, usedNames);
-    Directory(unique).parent.createSync(recursive: true);
-    final data = entry.content as List<int>;
-    await atomicWriteBytes(unique, Uint8List.fromList(data));
-    extractedPaths.add(unique);
-    totalBytes += data.length;
-  }
-
-  if (extractedPaths.isEmpty) {
-    throw CorruptedFile(fileName: zipName, detail: 'The archive contains no files');
+      final outPath = '$folderPath${Platform.pathSeparator}${safeNames[i]}';
+      final unique = _dedupePath(outPath, usedNames);
+      Directory(unique).parent.createSync(recursive: true);
+      final data = entry.content as List<int>;
+      totalBytes += data.length;
+      if (totalBytes > allowed) {
+        throw ZipBombDetected(declaredBytes: totalBytes);
+      }
+      await atomicWriteBytes(unique, Uint8List.fromList(data));
+      extractedPaths.add(unique);
+    }
+  } catch (_) {
+    try {
+      final dir = Directory(folderPath);
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    } catch (_) {}
+    rethrow;
   }
 
   return ZipExtractResult(
