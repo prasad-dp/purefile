@@ -103,3 +103,8 @@
 -keep class com.google.android.play.core.review.** { *; }
 -keep class dev.britannio.in_app_review.** { *; }
 -dontwarn com.google.android.play.core.review.**
+
+# AndroidX Room, WorkManager & Startup (R8 full mode strips reflection-invoked <init>() on WorkDatabase_Impl)
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep class androidx.work.** { *; }
+-keep class androidx.startup.** { *; }

@@ -1,7 +1,7 @@
 name: purefile
 description: "PureFile — a private, offline file toolbox. PDF, image and ZIP tools that never upload your files."
 publish_to: "none"
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.13.0
