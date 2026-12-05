@@ -53,6 +53,7 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
   int _lastMeasuredWidth = 0;
   int _loadedForWidth = 0;
   int _retryAttempt = 0;
+  bool _frameActionScheduled = false;
   Timer? _retryTimer;
   Timer? _interactiveTimer;
   StreamSubscription<void>? _reconnectSub;
@@ -116,7 +117,10 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
     _isLoading = true;
     try {
       final ready = await AdService.instance.ensureInitialized();
-      if (!ready || !mounted || ref.read(isProProvider)) {
+      if (!ready ||
+          !mounted ||
+          ref.read(isProProvider) ||
+          !AdConnectivity.instance.isConnected) {
         _isLoading = false;
         return;
       }
@@ -291,22 +295,35 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
         final fitsWidth =
             size != null && (availableWidth <= 0 || size.width <= availableWidth);
 
-        // Reload bottom adaptive banner when orientation / split-screen changes width significantly.
-        final needsWidthReload = !widget.inline &&
+        // Reload bottom adaptive banner when orientation / split-screen changes width significantly,
+        // or when a narrow inline banner (<320dp) widens back to fit the standard 320x50 banner.
+        final needsInlineWiden = widget.inline &&
             _isSupportedPlatform &&
             _bannerAd != null &&
             !_isLoading &&
-            availableWidth > 0 &&
-            _loadedForWidth > 0 &&
-            (availableWidth - _loadedForWidth).abs() > _widthReloadThresholdDp;
+            size != null &&
+            size.width < AdSize.banner.width &&
+            availableWidth >= AdSize.banner.width;
+
+        final needsWidthReload = needsInlineWiden ||
+            (!widget.inline &&
+                _isSupportedPlatform &&
+                _bannerAd != null &&
+                !_isLoading &&
+                availableWidth > 0 &&
+                _loadedForWidth > 0 &&
+                (availableWidth - _loadedForWidth).abs() >
+                    _widthReloadThresholdDp);
 
         // Release platform view cleanly when layout becomes too cramped or narrow to fit.
         final needsLayoutDispose = _bannerAd != null &&
             !_isLoading &&
             (inlineCramped || !fitsWidth);
 
-        if (needsWidthReload || needsLayoutDispose) {
+        if ((needsWidthReload || needsLayoutDispose) && !_frameActionScheduled) {
+          _frameActionScheduled = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            _frameActionScheduled = false;
             if (!mounted) return;
             _disposeActiveAd();
             setState(() => _hasFailed = false);
@@ -319,8 +336,11 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
             availableWidth > 0 &&
             _bannerAd == null &&
             !_isLoading &&
-            !_hasFailed) {
+            !_hasFailed &&
+            !_frameActionScheduled) {
+          _frameActionScheduled = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            _frameActionScheduled = false;
             if (mounted) _checkAndLoad(availableWidth);
           });
         }

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/app_version.dart';
 import '../../core/privacy/crash_log_store.dart';
 import '../../core/theme.dart';
 
@@ -57,8 +58,12 @@ class _ReportProblemSheetState extends ConsumerState<ReportProblemSheet> {
 
   Future<void> _shareDiagnostics() async {
     final entries = _entries ?? [];
+    final appVersion = await ref.read(appVersionProvider.future);
     final buffer = StringBuffer();
     buffer.writeln('=== PureFile Diagnostic & Bug Report ===');
+    if (appVersion.display.isNotEmpty) {
+      buffer.writeln('App Version: ${appVersion.display}');
+    }
     buffer.writeln(
       'Platform: ${kIsWeb ? 'Web' : Platform.operatingSystem} ${kIsWeb ? '' : Platform.operatingSystemVersion}',
     );

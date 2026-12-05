@@ -108,3 +108,7 @@
 -keep class * extends androidx.room.RoomDatabase { *; }
 -keep class androidx.work.** { *; }
 -keep class androidx.startup.** { *; }
+
+# Package Info Plus (dynamic runtime app version)
+-keep class dev.fluttercommunity.plus.packageinfo.** { *; }
+-dontwarn dev.fluttercommunity.plus.packageinfo.**

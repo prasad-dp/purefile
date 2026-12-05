@@ -87,8 +87,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutTitle => 'About PureFile';
 
   @override
-  String get aboutBody =>
-      'PureFile 1.0.0 · On-device file processing · no accounts, no uploads';
+  String aboutBody(String version) {
+    return 'PureFile $version · On-device file processing · no accounts, no uploads';
+  }
 
   @override
   String get onboarding1Title => 'One toolbox for your files';

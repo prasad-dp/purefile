@@ -1,0 +1,5 @@
+First public release of PureFile!
+• 12 on-device PDF, image, ZIP, OCR, document scanning & PDF signing tools
+• AES-256-GCM encrypted Private Vault with biometric unlock and auto-lock
+• Works completely offline — your files are never uploaded
+• Optional PureFile Pro upgrade removes ads and unlocks 500 MB files, 100-file batches, 600 DPI exports, and 1 GB archive extraction

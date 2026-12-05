@@ -247,8 +247,8 @@ abstract class AppLocalizations {
   /// No description provided for @aboutBody.
   ///
   /// In en, this message translates to:
-  /// **'PureFile 1.0.0 · On-device file processing · no accounts, no uploads'**
-  String get aboutBody;
+  /// **'PureFile {version} · On-device file processing · no accounts, no uploads'**
+  String aboutBody(String version);
 
   /// No description provided for @onboarding1Title.
   ///

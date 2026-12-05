@@ -1,0 +1,31 @@
+PureFile is a private, fast, on-device file toolbox for PDFs, images, ZIP archives, document scanning, OCR, PDF signing, and an AES-256 encrypted vault. Every file you process stays on your phone—never uploaded to any server.
+
+100% ON-DEVICE FILE PROCESSING
+Your PDFs, photos, scans, signatures, and vault files are processed locally on your device. Every tool works completely offline, even in airplane mode—with no account or sign-in required.
+
+ALL 12 TOOLS INCLUDED
+• Compress PDF — Shrink large PDFs without making files bigger than the original
+• Merge PDF — Combine multiple PDFs in any drag-and-drop order
+• Split PDF — Split by page intervals, custom page ranges, or selected pages
+• Images to PDF — Convert JPG, PNG, WebP, or HEIC images into a clean PDF (A4 or fit-to-image)
+• PDF to Images — Render PDF pages to crisp PNG or JPG (up to 300 DPI free, up to 600 DPI with Pro)
+• Compress Images — Batch-compress photos with quality presets and optional downscaling
+• Convert Image — Batch-convert between JPG, PNG, and WebP
+• Create ZIP & Extract ZIP — Pack and unpack archives safely with zip-slip and zip-bomb protection
+• Document Scanner — Capture multi-page documents with edge detection, perspective correction, and clean PDF export
+• Offline OCR — Extract searchable text and build searchable PDFs with bundled on-device models (Latin, Devanagari, Chinese, Japanese, Korean)
+• Sign & Stamp PDF — Draw once, save your signature, place it on any page, and flatten into the PDF
+• Private Vault — Protect sensitive files with AES-256-GCM encryption, biometric unlock, screenshot blocking, and auto-lock
+
+BUILT FOR PRIVACY & SPEED
+• Zero file uploads — all document processing runs locally on your device
+• No accounts or sign-in required
+• 7-day local output history and local crash logs you can clear anytime in Settings
+• Works cleanly offline in airplane mode
+
+FREE WITH OPTIONAL PRO UPGRADE
+PureFile is free to use with non-intrusive ads (which collapse cleanly when offline). Upgrade anytime to PureFile Pro via Google Play to remove all ads and unlock:
+• Large files up to 500 MB (50 MB free)
+• Massive batches up to 100 files / 500 MB (30 files / 100 MB free)
+• Ultra HD PDF-to-Image exports up to 600 DPI
+• Archive extraction up to 1 GB (200 MB free)

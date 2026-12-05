@@ -1,0 +1,279 @@
+name: Publish to Google Play
+
+on:
+  workflow_dispatch:
+    inputs:
+      aab_path:
+        description: "Path or glob to signed .aab file"
+        required: true
+        default: "output/release/*.aab"
+        type: string
+      track:
+        description: "Google Play release track"
+        required: true
+        default: "internal"
+        type: choice
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+      release_status:
+        description: "Release status (use 'draft' for brand-new/draft Play Console apps, 'completed' once live)"
+        required: true
+        default: "draft"
+        type: choice
+        options:
+          - draft
+          - completed
+          - inProgress
+          - halted
+      release_name:
+        description: "Optional release name (defaults to version in pubspec.yaml)"
+        required: false
+        default: ""
+        type: string
+      in_app_update_priority:
+        description: "Google Play in-app update priority (0 = lowest, 5 = highest)"
+        required: true
+        default: "2"
+        type: choice
+        options:
+          - "0"
+          - "1"
+          - "2"
+          - "3"
+          - "4"
+          - "5"
+      sync_metadata:
+        description: "Also sync Play Store title & descriptions from fastlane/metadata/android/"
+        required: false
+        default: false
+        type: boolean
+      changes_not_sent_for_review:
+        description: "Save changes without sending for Google Play review yet"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Verify & Upload AAB to Google Play
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17 (for jarsigner verification)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Check Google Play Service Account secret
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::Missing GitHub secret PLAY_STORE_SERVICE_ACCOUNT_JSON."
+            echo "Add your Google Play Console Service Account JSON key under:"
+            echo "GitHub Repo -> Settings -> Secrets and variables -> Actions -> New repository secret"
+            exit 1
+          fi
+          python3 -c '
+          import json, os, sys
+          data = json.loads(os.environ["SERVICE_ACCOUNT_JSON"])
+          required = ("client_email", "private_key", "type")
+          missing = [k for k in required if not data.get(k)]
+          if missing:
+              print("Invalid Service Account JSON; missing keys:", missing, file=sys.stderr)
+              sys.exit(1)
+          print("Service account JSON validated:", data["type"])
+          '
+
+      - name: Locate signed AAB and optional R8 mapping file
+        id: locate
+        shell: bash
+        env:
+          INPUT_AAB_PATH: ${{ inputs.aab_path }}
+        run: |
+          shopt -s nullglob
+          PATTERN="$INPUT_AAB_PATH"
+          MATCHES=( $PATTERN )
+
+          if [ "${#MATCHES[@]}" -eq 0 ]; then
+            echo "::error::No .aab file found matching '${PATTERN}'."
+            echo "Expected your signed Android App Bundle inside output/release/ (e.g. output/release/app-release.aab)."
+            ls -la output/ output/release/ 2>/dev/null || true
+            exit 1
+          fi
+
+          if [ "${#MATCHES[@]}" -gt 1 ]; then
+            echo "::warning::Multiple .aab files matched '${PATTERN}'; selecting newest:"
+            AAB_FILE=$(ls -t "${MATCHES[@]}" | head -n 1)
+          else
+            AAB_FILE="${MATCHES[0]}"
+          fi
+
+          if [ ! -s "$AAB_FILE" ]; then
+            echo "::error::Found AAB '${AAB_FILE}', but it is empty."
+            exit 1
+          fi
+
+          SIZE_HUMAN=$(du -h "$AAB_FILE" | cut -f1)
+          SHA256=$(sha256sum "$AAB_FILE" | awk '{print $1}')
+          echo "Selected AAB: ${AAB_FILE} (${SIZE_HUMAN})"
+          echo "SHA-256: ${SHA256}"
+
+          MAPPING_FILE=""
+          for candidate in \
+            "output/release/mapping.txt" \
+            "build/app/outputs/mapping/release/mapping.txt"; do
+            if [ -f "$candidate" ] && [ -s "$candidate" ]; then
+              MAPPING_FILE="$candidate"
+              echo "Found R8 mapping file: ${MAPPING_FILE}"
+              break
+            fi
+          done
+
+          {
+            echo "aab_file=${AAB_FILE}"
+            echo "aab_size=${SIZE_HUMAN}"
+            echo "aab_sha256=${SHA256}"
+            echo "mapping_file=${MAPPING_FILE}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Verify AAB release signature (reject unsigned or debug-signed bundles)
+        env:
+          AAB_FILE: ${{ steps.locate.outputs.aab_file }}
+        run: |
+          echo "Verifying JAR/APK signature on ${AAB_FILE}..."
+          VERIFY_OUT=$(jarsigner -verify -verbose -certs "$AAB_FILE" 2>&1) || {
+            echo "$VERIFY_OUT"
+            echo "::error::AAB signature verification failed. Ensure the bundle is signed with your Play Store upload keystore."
+            exit 1
+          }
+
+          if ! echo "$VERIFY_OUT" | grep -qi "jar verified"; then
+            echo "$VERIFY_OUT"
+            echo "::error::The AAB at '${AAB_FILE}' is unsigned. Sign it with your Play Store upload keystore first."
+            exit 1
+          fi
+
+          if echo "$VERIFY_OUT" | grep -qi "CN=Android Debug"; then
+            echo "::error::The AAB at '${AAB_FILE}' is signed with the Android Debug key. Google Play rejects debug-signed bundles."
+            exit 1
+          fi
+
+          echo "Verified valid non-debug release signature on ${AAB_FILE}."
+
+      - name: Resolve release name & verify Play Store listing files
+        id: meta
+        env:
+          INPUT_RELEASE_NAME: ${{ inputs.release_name }}
+        run: |
+          PUBSPEC_VERSION=$(grep -E '^version:' pubspec.yaml | head -n 1 | awk '{print $2}')
+          RELEASE_NAME="${INPUT_RELEASE_NAME:-$PUBSPEC_VERSION}"
+
+          echo "Package Name: com.purefile.toolbox"
+          echo "Release Name: ${RELEASE_NAME}"
+
+          # Verify Google Play character limits on metadata files if present
+          python3 - <<'PY'
+          import os, sys
+
+          checks = [
+              ("fastlane/metadata/android/en-US/title.txt", 30),
+              ("fastlane/metadata/android/en-US/short_description.txt", 80),
+              ("fastlane/metadata/android/en-US/full_description.txt", 4000),
+              ("fastlane/metadata/android/whatsnew/whatsnew-en-US", 500),
+          ]
+          for path, limit in checks:
+              if os.path.exists(path):
+                  text = open(path, encoding="utf-8").read().strip()
+                  if len(text) > limit:
+                      print(f"::error::{path} is {len(text)} chars (Google Play max is {limit}).", file=sys.stderr)
+                      sys.exit(1)
+                  print(f"OK {path}: {len(text)}/{limit} chars")
+          PY
+
+          echo "release_name=${RELEASE_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed AAB to Google Play Console
+        id: play_upload
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+          packageName: com.purefile.toolbox
+          releaseFiles: ${{ steps.locate.outputs.aab_file }}
+          mappingFile: ${{ steps.locate.outputs.mapping_file }}
+          track: ${{ inputs.track }}
+          status: ${{ inputs.release_status }}
+          releaseName: ${{ steps.meta.outputs.release_name }}
+          inAppUpdatePriority: ${{ inputs.in_app_update_priority }}
+          whatsNewDirectory: fastlane/metadata/android/whatsnew
+          changesNotSentForReview: ${{ inputs.changes_not_sent_for_review }}
+
+      - name: Setup Ruby & Fastlane (optional metadata sync)
+        if: ${{ inputs.sync_metadata }}
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Sync Play Store listing text via Fastlane Supply
+        if: ${{ inputs.sync_metadata }}
+        env:
+          SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          gem install fastlane --no-document
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "$SERVICE_ACCOUNT_JSON" > "$KEY_FILE"
+
+          SKIP_IMAGES="true"
+          if [ -d "fastlane/metadata/android/en-US/images" ] && \
+             [ -n "$(find fastlane/metadata/android/en-US/images -maxdepth 2 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \))" ]; then
+            SKIP_IMAGES="false"
+          fi
+
+          fastlane supply \
+            --package_name com.purefile.toolbox \
+            --json_key "$KEY_FILE" \
+            --metadata_path fastlane/metadata/android \
+            --skip_upload_apk true \
+            --skip_upload_aab true \
+            --skip_upload_changelogs true \
+            --skip_upload_images "$SKIP_IMAGES" \
+            --skip_upload_screenshots true \
+            --changes_not_sent_for_review ${{ inputs.changes_not_sent_for_review }}
+
+      - name: Write Play Store Publish Summary
+        if: always()
+        run: |
+          {
+            echo "## Google Play Publish Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| **Package** | \`com.purefile.toolbox\` |"
+            echo "| **AAB File** | \`${{ steps.locate.outputs.aab_file }}\` (${{ steps.locate.outputs.aab_size }}) |"
+            echo "| **SHA-256** | \`${{ steps.locate.outputs.aab_sha256 }}\` |"
+            echo "| **R8 Mapping** | \`${{ steps.locate.outputs.mapping_file || 'none found' }}\` |"
+            echo "| **Track** | \`${{ inputs.track }}\` |"
+            echo "| **Status** | \`${{ inputs.release_status }}\` |"
+            echo "| **Release Name** | \`${{ steps.meta.outputs.release_name }}\` |"
+            echo "| **Metadata Synced** | \`${{ inputs.sync_metadata }}\` |"
+            echo ""
+            echo "### One-time Play Console Dashboard Checklist (not exposed via API)"
+            echo "- [ ] **App content -> Privacy policy:** Link your public HTTPS Privacy Policy URL (you can host \`docs/privacy-policy.html\` via GitHub Pages)."
+            echo "- [ ] **App content -> Ads:** Declare **Yes, my app contains ads** and **Advertising ID = Yes**."
+            echo "- [ ] **App content -> Data safety:** User files 100% on-device; declare Google AdMob (Device/Ad ID, App interactions, Diagnostics) & Play Billing (Purchase history)."
+            echo "- [ ] **App content -> Content rating, Target audience, App access** (no login required)."
+            echo "- [ ] **Monetize -> Products:** Activate \`purefile_pro_lifetime\`, \`purefile_pro_annual\`, and \`purefile_pro_monthly\`."
+            echo "- [ ] **AdMob:** Link Play Store listing once live & publish GDPR UMP message for EEA/UK."
+          } >> "$GITHUB_STEP_SUMMARY"

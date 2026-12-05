@@ -32,6 +32,7 @@ class _AdNativeCardState extends ConsumerState<AdNativeCard> {
   bool _hasFailed = false;
   bool _isInteractive = false;
   int _retryAttempt = 0;
+  bool _frameActionScheduled = false;
   Timer? _retryTimer;
   Timer? _interactiveTimer;
   StreamSubscription<void>? _reconnectSub;
@@ -131,7 +132,10 @@ class _AdNativeCardState extends ConsumerState<AdNativeCard> {
     _isLoading = true;
     try {
       final ready = await AdService.instance.ensureInitialized();
-      if (!ready || !mounted || ref.read(isProProvider)) {
+      if (!ready ||
+          !mounted ||
+          ref.read(isProProvider) ||
+          !AdConnectivity.instance.isConnected) {
         _isLoading = false;
         return;
       }
@@ -265,8 +269,10 @@ class _AdNativeCardState extends ConsumerState<AdNativeCard> {
         final needsDispose =
             _nativeAd != null && !_isLoading && (!fitsWidth || themeChanged);
 
-        if (needsDispose) {
+        if (needsDispose && !_frameActionScheduled) {
+          _frameActionScheduled = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            _frameActionScheduled = false;
             if (!mounted) return;
             _disposeActiveAd();
             setState(() => _hasFailed = false);
@@ -278,8 +284,11 @@ class _AdNativeCardState extends ConsumerState<AdNativeCard> {
             fitsWidth &&
             _nativeAd == null &&
             !_isLoading &&
-            !_hasFailed) {
+            !_hasFailed &&
+            !_frameActionScheduled) {
+          _frameActionScheduled = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            _frameActionScheduled = false;
             if (mounted) _checkAndLoad();
           });
         }

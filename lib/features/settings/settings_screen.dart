@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/ads/ad_service.dart';
+import '../../core/app_version.dart';
 import '../../core/appearance.dart';
 import '../../core/errors.dart' show formatMb;
 import '../../core/jobs/job_controller.dart';
@@ -193,6 +194,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final loc = AppLocalizations.of(context)!;
     final mode = ref.watch(themeModeProvider);
     final isPro = ref.watch(isProProvider);
+    final versionLabel = ref
+        .watch(appVersionProvider)
+        .maybeWhen(data: (info) => info.display, orElse: () => '');
 
     return Scaffold(
       bottomNavigationBar: (!isPro && _showAd) ? const AdBannerWidget() : null,
@@ -420,7 +424,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           PfSection(
             child: PfGroupItem(
               title: loc.aboutTitle,
-              subtitle: loc.aboutBody,
+              subtitle: versionLabel.isEmpty
+                  ? 'On-device file processing · no accounts, no uploads'
+                  : loc.aboutBody(versionLabel),
               leading: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: Image.asset(

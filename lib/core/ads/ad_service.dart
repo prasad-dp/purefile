@@ -102,7 +102,12 @@ class AdService {
   /// Gathers GDPR / EEA / UK consent via Google's User Messaging Platform (UMP)
   /// SDK when required. Fails gracefully offline or when no message is needed.
   Future<void> _gatherConsentIfNeeded() async {
-    if (!isSupportedPlatform || _isPro || _consentAttempted) return;
+    if (!isSupportedPlatform ||
+        _isPro ||
+        _consentAttempted ||
+        !AdConnectivity.instance.isConnected) {
+      return;
+    }
     _consentAttempted = true;
     try {
       final completer = Completer<void>();
